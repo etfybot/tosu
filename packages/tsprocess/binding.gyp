@@ -10,6 +10,12 @@
         'VCCLCompilerTool': { 'AdditionalOptions': [ '-std:c++20' ] }
       },
       "defines": ["NAPI_DISABLE_CPP_EXCEPTIONS"],
+      'conditions': [
+        ['OS=="win"', {
+          'sources': ['lib/mania_raw_input.cc'],
+          'libraries': ['User32.lib']
+        }]
+      ]
     },
     {
         "target_name": "copy_binary",

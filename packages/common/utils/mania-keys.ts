@@ -1,5 +1,7 @@
 import { EventEmitter } from 'node:events';
 
+export { isManiaKeyCode, maniaKeyScanCode } from './mania-key-codes';
+
 export type ManiaLayout = 4 | 7;
 
 export interface ManiaTheme {

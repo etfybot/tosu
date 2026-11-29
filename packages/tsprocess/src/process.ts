@@ -37,6 +37,11 @@ export interface DictionaryIntToRefEntry {
     address: number;
 }
 
+export interface ManiaRawInputSnapshot {
+    active: boolean;
+    keys: { pressed: boolean; count: number }[];
+}
+
 export class Process {
     public id: number;
     public handle: number;
@@ -70,6 +75,19 @@ export class Process {
 
     static getFocusedProcess(): number {
         return ProcessUtils.getForegroundWindowProcess();
+    }
+
+    static sampleManiaRawInput(
+        pid: number,
+        codes: number[],
+        session: number,
+        active: boolean,
+        lease: number
+    ): ManiaRawInputSnapshot | null {
+        return (
+            ProcessUtils.sampleManiaRawInput?.(pid, codes, session, active, lease) ??
+            null
+        );
     }
 
     static openProcess(id: number): number {

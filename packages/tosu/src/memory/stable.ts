@@ -1,6 +1,7 @@
 import {
     ClientType,
     GameState,
+    Rulesets,
     config,
     isAllowedValue,
     wLogger
@@ -892,6 +893,53 @@ export class StableMemory extends AbstractMemory<OsuPatternData> {
             };
         } catch (error) {
             return error as Error;
+        }
+    }
+
+    maniaPlayContext(): { retries: number; chatOpen: boolean } | null {
+        try {
+            const { baseAddr, canRunSlowlyAddr, chatCheckerPtr, rulesetsAddr } =
+                this.getPatterns([
+                    'baseAddr',
+                    'canRunSlowlyAddr',
+                    'chatCheckerPtr',
+                    'rulesetsAddr'
+                ]);
+            const replay = this.process.readByte(
+                this.process.readInt(canRunSlowlyAddr + 0x46)
+            );
+            if (replay !== 0) {
+                return null;
+            }
+
+            // Reuse the stable gameplay score and mods offsets.
+            const ruleset = this.process.readInt(
+                this.process.readInt(rulesetsAddr - 0xb) + 0x4
+            );
+            if (!ruleset) return null;
+            const gameplay = this.process.readInt(ruleset + 0x64);
+            if (!gameplay) return null;
+            const score = this.process.readInt(gameplay + 0x38);
+            if (!score || this.process.readInt(score + 0x64) !== Rulesets.mania) {
+                return null;
+            }
+
+            const modsBase = this.process.readInt(score + 0x1c);
+            if (!modsBase) return null;
+            const mods =
+                this.process.readInt(modsBase + 0xc) ^
+                this.process.readInt(modsBase + 0x8);
+            if (mods & (OsuMods.Autoplay | OsuMods.Cinema)) return null;
+
+            return {
+                retries: this.process.readInt(
+                    this.process.readInt(baseAddr - 0x33) + 0x8
+                ),
+                chatOpen:
+                    this.process.readByte(this.process.readInt(chatCheckerPtr)) !== 0
+            };
+        } catch {
+            return null;
         }
     }
 

@@ -12,8 +12,11 @@ import { AbstractInstance } from '@/instances/index';
 import { StableMemory } from '@/memory/stable';
 import { safeJoin } from '@/utils/converters';
 
+import { ManiaKeys } from './maniaKeys';
+
 export class OsuInstance extends AbstractInstance {
     memory: StableMemory;
+    private readonly maniaKeys = new ManiaKeys(this);
 
     constructor(pid: number) {
         super(pid, Bitness.x86);
@@ -218,7 +221,8 @@ export class OsuInstance extends AbstractInstance {
 
         while (!this.isDestroyed) {
             try {
-                global.updatePreciseState();
+                const valid = global.updatePreciseState();
+                this.maniaKeys.update(global.status, global.playTime, valid);
                 if (global.status === GameState.exit) break;
 
                 switch (global.status) {
@@ -239,6 +243,7 @@ export class OsuInstance extends AbstractInstance {
 
                 await sleep(config.preciseDataPollRate);
             } catch (exc) {
+                this.maniaKeys.stop();
                 wLogger.error(
                     `%${ClientType[this.client]}%`,
                     `Error in precise data loop:`,
@@ -247,5 +252,7 @@ export class OsuInstance extends AbstractInstance {
                 wLogger.debug(`Precise loop error details:`, exc);
             }
         }
+
+        this.maniaKeys.stop();
     }
 }

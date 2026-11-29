@@ -98,6 +98,7 @@ export class Global extends AbstractState {
             this.status = result.status;
 
             this.game.resetReportCount('global updatePreciseState');
+            return true;
         } catch (exc) {
             this.game.reportError(
                 'global updatePreciseState',
@@ -112,6 +113,7 @@ export class Global extends AbstractState {
                 `Error updating precise global state:`,
                 exc
             );
+            return false;
         }
     }
 }

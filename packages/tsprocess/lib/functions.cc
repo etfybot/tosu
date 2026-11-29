@@ -6,6 +6,7 @@
 
 #if defined(WIN32) || defined(_WIN32)
 #include <Windows.h>
+void register_mania_raw_input(Napi::Env env, Napi::Object exports);
 #endif
 
 namespace {
@@ -578,6 +579,9 @@ Napi::Object init(Napi::Env env, Napi::Object exports) {
   exports["getProcessCwd"] = Napi::Function::New(env, get_process_cwd);
   exports["getForegroundWindowProcess"] = Napi::Function::New(env, get_foreground_window_process);
   exports["disablePowerThrottling"] = Napi::Function::New(env, disable_power_throttling);
+#ifdef _WIN32
+  register_mania_raw_input(env, exports);
+#endif
 
   return exports;
 }
