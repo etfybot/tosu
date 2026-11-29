@@ -17,6 +17,10 @@ export class Server {
     instanceManager: InstanceManager;
     app = new HttpServer();
 
+    private sockets: ReturnType<typeof buildSocket> = [];
+    private restarting = Promise.resolve();
+    private closing?: Promise<void>;
+
     WS_V1: Websocket;
     WS_SC: Websocket;
     WS_V2: Websocket;
@@ -29,7 +33,7 @@ export class Server {
         this.middlewares();
     }
 
-    start() {
+    async start() {
         this.WS_V1 = new Websocket({
             instanceManager: this.instanceManager,
             pollRateFieldName: 'pollRate',
@@ -68,7 +72,7 @@ export class Server {
 
         buildV2Api(this.app);
 
-        buildSocket({
+        this.sockets = buildSocket({
             app: this.app,
 
             WS_V1: this.WS_V1,
@@ -80,21 +84,41 @@ export class Server {
 
         buildBaseApi(this);
 
-        this.app.listen(config.serverPort, config.serverIP);
+        await this.app.listen(config.serverPort, config.serverIP);
     }
 
     restart() {
-        this.app.server.close();
-        this.app.listen(config.serverPort, config.serverIP);
+        const { serverPort, serverIP } = config;
+        const restart = this.restarting.then(async () => {
+            if (this.closing) return;
+            this.app.server.close();
+            await this.app.listen(serverPort, serverIP);
+        });
+        this.restarting = restart.catch(() => {});
+        return restart;
     }
 
-    handleConfigUpdate(oldConfig: GlobalConfig) {
+    close() {
+        return (this.closing ??= this.restarting.then(async () => {
+            const closingHttp = this.app.close();
+            const closingSockets = this.sockets.map(
+                (server) =>
+                    new Promise<void>((resolve) => {
+                        server.close(() => resolve());
+                        for (const client of server.clients) client.terminate();
+                    })
+            );
+            await Promise.all([closingHttp, ...closingSockets]);
+        }));
+    }
+
+    async handleConfigUpdate(oldConfig: GlobalConfig) {
         try {
             const ipChanged = oldConfig.serverIP !== config.serverIP;
             const portChanged = oldConfig.serverPort !== config.serverPort;
 
             if (ipChanged || portChanged) {
-                this.restart();
+                await this.restart();
             }
         } catch (exc) {
             wLogger.error(

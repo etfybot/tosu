@@ -28,8 +28,26 @@ if (process.platform === 'win32') {
 
     Process.disablePowerThrottling();
 
-    const instanceManager = new InstanceManager();
+    const instanceManager = new InstanceManager(() => void shutdown());
     const httpServer = new Server({ instanceManager });
+    let shuttingDown = false;
+
+    async function shutdown(exitCode = 0) {
+        if (shuttingDown) return;
+        shuttingDown = true;
+
+        const results = await Promise.allSettled([
+            instanceManager.stop(),
+            httpServer.close()
+        ]);
+        for (const result of results) {
+            if (result.status === 'rejected') {
+                wLogger.error('Shutdown failed:', result.reason);
+                exitCode = 1;
+            }
+        }
+        process.exit(exitCode);
+    }
 
     await configInitialization();
 
@@ -73,9 +91,18 @@ if (process.platform === 'win32') {
 
     cleanupLogs();
 
-    wLogger.info('Searching for %osu!% process...');
+    try {
+        await httpServer.start();
+    } catch (error) {
+        wLogger.error(
+            'Dashboard server failed to start:',
+            (error as Error).message
+        );
+        await shutdown(1);
+        return;
+    }
 
-    httpServer.start();
+    wLogger.info('Searching for %osu!% process...');
     instanceManager.runWatcher();
     instanceManager.runDetemination();
 

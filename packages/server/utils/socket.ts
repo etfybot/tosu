@@ -28,6 +28,7 @@ type StateFunctionKey<T> = {
 
 export class Websocket {
     private instanceManager: InstanceManager;
+    private closed = false;
     private onMessageCallback: (
         data: string,
         socket: ModifiedWebsocket,
@@ -57,6 +58,7 @@ export class Websocket {
         onConnectionCallback?: (id: string, url: string | undefined) => void;
     }) {
         this.socket = new WebSocketServer({ noServer: true });
+        this.socket.once('close', () => (this.closed = true));
 
         this.instanceManager = instanceManager;
 
@@ -163,7 +165,7 @@ export class Websocket {
         let message = '';
         let values = {};
 
-        while (true) {
+        while (!this.closed) {
             try {
                 const osuInstance = this.instanceManager.getInstance(
                     this.instanceManager.focusedClient

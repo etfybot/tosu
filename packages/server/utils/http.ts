@@ -1,6 +1,7 @@
 import { config, platformResolver, wLogger } from '@tosu/common';
 import { exec } from 'child_process';
 import http, { IncomingMessage, ServerResponse } from 'http';
+import type { Socket } from 'node:net';
 import type { InstanceManager } from 'tosu/instances/manager';
 
 import { sendJson } from './index';
@@ -30,6 +31,7 @@ type RouteHandler = {
 
 export class HttpServer {
     private middlewares: RequestHandler[] = [];
+    private connections = new Set<Socket>();
     server: http.Server;
     private routes: {
         [method: string]: {
@@ -42,16 +44,9 @@ export class HttpServer {
         // @ts-ignore
         this.server = http.createServer(this.handleRequest.bind(this));
 
-        this.server.on('error', (err) => {
-            if (err.message.includes('getaddrinfo')) {
-                wLogger.warn(
-                    'Server failed to start: Incorrect IP address or URL'
-                );
-                return;
-            }
-
-            wLogger.error('Server experienced an error:', err.message);
-            wLogger.debug('Server error details:', err);
+        this.server.on('connection', (socket) => {
+            this.connections.add(socket);
+            socket.once('close', () => this.connections.delete(socket));
         });
     }
 
@@ -210,24 +205,54 @@ export class HttpServer {
         res.end('Not Found');
     }
 
-    listen(port: number, hostname: string) {
-        this.server.listen(port, hostname, () => {
-            const ip = hostname === '0.0.0.0' ? 'localhost' : hostname;
-            wLogger.info(`Dashboard server started on %http://${ip}:${port}%`);
-
-            if (config.openDashboardOnStartup === true) {
-                const platform = platformResolver(process.platform);
-                exec(
-                    `${platform.command} http://${ip}:${port}`,
-                    (error, stdout, stderr) => {
-                        if (error || stderr) {
-                            return;
-                        }
-
-                        wLogger.info(`Web dashboard opened successfully`);
-                    }
+    async listen(port: number, hostname: string) {
+        await new Promise<void>((resolve, reject) => {
+            const onError = (error: unknown) => {
+                this.server.off('listening', onListening);
+                reject(error);
+            };
+            const onListening = () => {
+                this.server.off('error', onError);
+                resolve();
+            };
+            this.server.once('error', onError);
+            this.server.once('listening', onListening);
+            try {
+                this.server.listen(port, hostname);
+            } catch (error) {
+                this.server.off('error', onError);
+                onError(error);
+            }
+        }).catch((error: NodeJS.ErrnoException) => {
+            if (error.code === 'EADDRINUSE') {
+                throw new Error(
+                    `Address ${hostname}:${port} is already in use. Close the existing tosu instance or free the port.`,
+                    { cause: error }
                 );
             }
+            throw error;
+        });
+
+        const ip = hostname === '0.0.0.0' ? 'localhost' : hostname;
+        wLogger.info(`Dashboard server started on %http://${ip}:${port}%`);
+
+        if (config.openDashboardOnStartup === true) {
+            const platform = platformResolver(process.platform);
+            exec(
+                `${platform.command} http://${ip}:${port}`,
+                (error, _, stderr) => {
+                    if (error || stderr) return;
+
+                    wLogger.info(`Web dashboard opened successfully`);
+                }
+            );
+        }
+    }
+
+    close() {
+        return new Promise<void>((resolve) => {
+            this.server.close(() => resolve());
+            for (const socket of this.connections) socket.destroy();
         });
     }
 }

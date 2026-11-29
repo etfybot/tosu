@@ -10,6 +10,7 @@ import {
 } from '@tosu/common';
 import { runOverlay } from '@tosu/ingame-overlay-updater';
 import { ChildProcess } from 'node:child_process';
+import { once } from 'node:events';
 import { setTimeout } from 'node:timers/promises';
 import { Process } from 'tsprocess';
 
@@ -29,8 +30,10 @@ export class InstanceManager {
 
     isOverlayStarted: boolean = false;
     overlayProcess: ChildProcess | null = null;
+    private stopping = false;
+    private overlayStop?: Promise<void>;
 
-    constructor() {
+    constructor(private readonly onExitRequested: () => void) {
         this.osuInstances = {};
     }
 
@@ -159,14 +162,14 @@ export class InstanceManager {
     }
 
     async runWatcher() {
-        while (true) {
+        while (!this.stopping) {
             await this.handleProcesses();
             await setTimeout(1000);
         }
     }
 
     async runDetemination() {
-        while (true) {
+        while (!this.stopping) {
             if (!this.platformType) {
                 const platform = platformResolver(process.platform);
                 this.platformType = platform.type;
@@ -190,7 +193,7 @@ export class InstanceManager {
 
     async startOverlay() {
         // ignore if it already started
-        if (this.overlayProcess || this.isOverlayStarted) {
+        if (this.stopping || this.overlayProcess || this.isOverlayStarted) {
             return;
         }
         this.isOverlayStarted = true;
@@ -222,8 +225,10 @@ export class InstanceManager {
             }
 
             child.on('error', (err) => {
-                this.isOverlayStarted = false;
-                this.overlayProcess = null;
+                if (!child.pid) {
+                    this.isOverlayStarted = false;
+                    this.overlayProcess = null;
+                }
 
                 wLogger.warn('Overlay process runtime error:', err);
             });
@@ -242,6 +247,18 @@ export class InstanceManager {
                 wLogger.warn('Overlay process has exited');
             });
 
+            child.on('message', (message) => {
+                if (
+                    this.overlayProcess === child &&
+                    message &&
+                    typeof message === 'object' &&
+                    'cmd' in message &&
+                    message.cmd === 'exit'
+                ) {
+                    this.onExitRequested();
+                }
+            });
+
             this.overlayProcess = child;
             this.updateOverlayConfig();
             for (const pid in this.osuInstances) {
@@ -257,6 +274,8 @@ export class InstanceManager {
     }
 
     async handleConfigUpdate(oldConfig: GlobalConfig) {
+        if (this.stopping) return;
+
         try {
             const oldEnableOverlay = oldConfig.enableIngameOverlay;
             const newEnableOverlay = config.enableIngameOverlay;
@@ -325,18 +344,22 @@ export class InstanceManager {
         });
     }
 
-    async stopOverlay() {
-        // ignore if it's not started
-        if (!this.overlayProcess) {
+    stop() {
+        this.stopping = true;
+        return this.stopOverlay();
+    }
+
+    private async stopOverlay() {
+        if (this.overlayStop) return this.overlayStop;
+        const child = this.overlayProcess;
+        if (!child?.pid || child.exitCode !== null || child.signalCode !== null)
             return;
-        }
 
         wLogger.warn('Stopping in-game overlay process...');
-        const overlayProcess = this.overlayProcess;
-        overlayProcess.kill();
-
-        await new Promise((resolve) => overlayProcess.once('close', resolve));
-        this.isOverlayStarted = false;
-        this.overlayProcess = null;
+        this.overlayStop = once(child, 'exit')
+            .then(() => {})
+            .finally(() => (this.overlayStop = undefined));
+        child.kill();
+        await this.overlayStop;
     }
 }

@@ -43,6 +43,7 @@ app.commandLine.appendSwitch(
 
     const manager = new OverlayManager();
     manager.runIpc();
+    process.once('disconnect', () => app.exit(0));
 
     await app.whenReady();
 
@@ -68,7 +69,16 @@ app.commandLine.appendSwitch(
         },
         {
             label: 'Exit',
-            role: 'quit'
+            click: () => {
+                if (!process.connected || !process.send) {
+                    app.quit();
+                    return;
+                }
+
+                process.send({ cmd: 'exit' }, (error) => {
+                    if (error) app.quit();
+                });
+            }
         }
     ]);
     tray.setToolTip(packageJSON.name);

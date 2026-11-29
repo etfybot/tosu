@@ -121,4 +121,13 @@ export default function buildSocket({
             wLogger.debug(`WebSocket upgrade error details:`, exc);
         }
     });
+
+    return [
+        WS_V1.socket,
+        WS_SC.socket,
+        WS_V2.socket,
+        WS_V2_PRECISE.socket,
+        WS_COMMANDS.socket,
+        maniaSocket
+    ];
 }
