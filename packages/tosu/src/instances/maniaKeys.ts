@@ -84,8 +84,8 @@ export class ManiaKeys {
             now - this.advancedAt < pauseAfterMs;
         if (!active) {
             if (owner === this) {
-                if (restart) this.session = ++nextSession;
                 this.sample(false);
+                if (restart) this.session = ++nextSession;
             }
             return;
         }
@@ -146,13 +146,11 @@ export class ManiaKeys {
                         : 0
             }));
         const now = performance.now();
-        const events = active
-            ? (sample?.events ?? []).map(({ key, pressed, ageMs }) => ({
-                  key,
-                  pressed,
-                  at: now - ageMs
-              }))
-            : [];
+        const events = (sample?.events ?? []).map(({ key, pressed, ageMs }) => ({
+            key,
+            pressed,
+            at: now - ageMs
+        }));
         if (
             events.length === 0 &&
             previous?.session === this.session &&

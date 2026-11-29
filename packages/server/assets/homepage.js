@@ -1,5 +1,26 @@
 const { createApp, ref } = Vue;
 
+const connectionStatus = document.querySelector('#tosu-connection-status');
+if (connectionStatus) {
+  const socketUrl = new URL('/websocket/commands', location.href);
+  socketUrl.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  let retryDelay = 500;
+
+  function connectToTosu() {
+    const socket = new WebSocket(socketUrl);
+    socket.addEventListener('open', () => {
+      connectionStatus.hidden = true;
+      retryDelay = 500;
+    });
+    socket.addEventListener('close', () => {
+      connectionStatus.hidden = false;
+      setTimeout(connectToTosu, retryDelay);
+      retryDelay = Math.min(retryDelay * 2, 5000);
+    });
+  }
+
+  connectToTosu();
+}
 
 const queryParams = new URLSearchParams(window.location.search);
 
