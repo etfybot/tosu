@@ -1,0 +1,30 @@
+.mania-keys-with-trails {
+    padding-block-start: var(--mania-trail-height);
+    padding-inline: max(0px, calc((var(--mania-trail-width) - var(--key-width)) / 2));
+}
+
+.mania-keys-with-trails > .mania-key {
+    position: relative;
+    overflow: visible;
+}
+
+.mania-trail-lane {
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    width: var(--mania-trail-width);
+    height: var(--mania-trail-height);
+    overflow: hidden;
+    transform: translateX(-50%);
+    pointer-events: none;
+}
+
+.mania-trail-bar {
+    position: absolute;
+    bottom: 0;
+    width: 100%;
+    height: 100%;
+    background-color: var(--mania-trail-color);
+    opacity: var(--mania-trail-opacity);
+    transform-origin: bottom;
+}

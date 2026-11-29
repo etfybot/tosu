@@ -1,0 +1,78 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Mania key trail check</title>
+<link rel="stylesheet" href="../static/mania-keys/keys.css">
+<link rel="stylesheet" href="../static/mania-keys/trails.css">
+<div id="keys" class="mania-keys"></div>
+<pre id="result">Pending</pre>
+<script type="module">
+    import { renderKeys } from '../static/mania-keys/keys.js';
+    import { createTrails } from '../static/mania-keys/trails.js';
+
+    const host = document.querySelector('#keys');
+    const result = document.querySelector('#result');
+    const bars = () => [...host.querySelectorAll('.mania-trail-bar')];
+    const require = (condition, message) => {
+        if (!condition) throw new Error(message);
+    };
+
+    try {
+        const columns = renderKeys(host, {
+            codes: ['KeyD', 'KeyF', 'KeyJ', 'KeyK']
+        });
+        const trails = createTrails(host);
+        trails.configure(null, columns);
+        const lane = host.querySelector('.mania-trail-lane');
+        require(
+            lane.offsetHeight === 80 && host.offsetHeight === 140,
+            'Frame includes trails'
+        );
+
+        const now = 10_000;
+        const tap = [
+            { key: 0, pressed: true, seq: 1, at: now - 12 },
+            { key: 0, pressed: false, seq: 2, at: now - 10 },
+            { key: 1, pressed: true, seq: 3, at: now - 100 }
+        ];
+        const keys = [{ pressed: false }, { pressed: true }];
+        trails.update(tap, now, keys);
+        trails.update(tap, now, keys);
+        require(bars().length === 2, 'Short tap and held key render once');
+
+        const [released, held] = bars();
+        const animation = held.getAnimations()[0];
+        animation.pause();
+        animation.currentTime = 100;
+        const short = held.getBoundingClientRect().height;
+        animation.currentTime = 200;
+        require(held.getBoundingClientRect().height > short, 'Held bar grows');
+
+        const movement = released.getAnimations()[0];
+        movement.pause();
+        movement.currentTime = 10;
+        const low = released.getBoundingClientRect().bottom;
+        movement.currentTime = 100;
+        require(
+            released.getBoundingClientRect().bottom < low,
+            'Released bar moves upward'
+        );
+        await new Promise(resolve => {
+            movement.addEventListener('finish', resolve, { once: true });
+            movement.finish();
+        });
+        require(
+            bars().length === 1 && bars()[0] === held,
+            'Expired bar is removed'
+        );
+        trails.clear();
+        require(
+            bars().length === 0 && !host.getAnimations({ subtree: true }).length,
+            'Clear stops all bars'
+        );
+        trails.configure({ trails: { enabled: false } }, columns);
+        require(host.offsetHeight === 60, 'Disabled trail area collapses');
+        result.textContent = 'PASS';
+    } catch (error) {
+        result.textContent = error.stack;
+    }
+</script>
