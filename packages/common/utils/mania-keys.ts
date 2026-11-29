@@ -4,6 +4,15 @@ export { isManiaKeyCode, maniaKeyScanCode } from './mania-key-codes';
 
 export type ManiaLayout = 4 | 7;
 
+export interface ManiaTrailStyle {
+    enabled: boolean;
+    color: string;
+    opacity: number;
+    width: number;
+    speed: number;
+    height: number;
+}
+
 export interface ManiaTheme {
     labels: string[];
     width: number;
@@ -19,6 +28,9 @@ export interface ManiaTheme {
     keyTexture?: string;
     pressedTexture?: string;
     backgroundTexture?: string;
+    showCounts?: boolean;
+    showKps?: boolean;
+    trails?: ManiaTrailStyle;
 }
 
 export interface ManiaProfile {
@@ -29,6 +41,7 @@ export interface ManiaProfile {
 export interface ManiaSettings {
     enabled: boolean;
     layout: ManiaLayout;
+    layoutMode?: 'auto' | ManiaLayout;
     profiles: Record<ManiaLayout, ManiaProfile>;
 }
 
@@ -37,6 +50,7 @@ export interface ManiaInput {
     layout: ManiaLayout;
     session: number;
     keys: { pressed: boolean; count: number }[];
+    events?: { key: number; pressed: boolean; at: number }[];
 }
 
 export interface ManiaSnapshot extends ManiaInput {
@@ -46,6 +60,7 @@ export interface ManiaSnapshot extends ManiaInput {
 export const defaultManiaSettings: ManiaSettings = {
     enabled: false,
     layout: 4,
+    layoutMode: 'auto',
     profiles: {
         4: { codes: ['KeyD', 'KeyF', 'KeyJ', 'KeyK'], theme: null },
         7: {
@@ -77,12 +92,14 @@ export function setManiaSettings(next: ManiaSettings): void {
     const previous = settings;
     settings = next;
     revision++;
+    const layout = typeof next.layoutMode === 'number' ? next.layoutMode : input.layout;
     if (
         !next.enabled ||
-        previous.layout !== next.layout ||
-        previous.profiles[next.layout].codes.join(',') !== next.profiles[next.layout].codes.join(',')
+        layout !== input.layout ||
+        previous.layoutMode !== next.layoutMode ||
+        previous.profiles[layout].codes.join(',') !== next.profiles[layout].codes.join(',')
     ) {
-        input = idleInput(next.layout, input.session);
+        input = idleInput(layout, input.session);
     }
     events.emit('change');
 }
@@ -92,7 +109,10 @@ export function getManiaSnapshot(): ManiaSnapshot {
 }
 
 export function publishManiaInput(next: ManiaInput): void {
-    if (next.layout !== settings.layout || (next.active && !settings.enabled)) return;
+    if (
+        next.active &&
+        (!settings.enabled || (typeof settings.layoutMode === 'number' && next.layout !== settings.layoutMode))
+    ) return;
     input = next;
     events.emit('change');
 }
