@@ -1,31 +1,45 @@
-import { getManiaSnapshot, subscribeManiaSnapshot } from '@tosu/common';
+import {
+    type ManiaSnapshot,
+    getManiaSnapshot,
+    subscribeManiaSnapshot
+} from '@tosu/common';
 import { WebSocket, WebSocketServer } from 'ws';
 
 export function createManiaSocket() {
     const server = new WebSocketServer({ noServer: true, maxPayload: 1024 });
-    const lastSent = new WeakMap<WebSocket, string>();
+    const clientState = new WeakMap<
+        WebSocket,
+        { after: number; lastSent?: string }
+    >();
     let timer: NodeJS.Timeout | undefined;
 
-    function sendSnapshot(client: WebSocket, payload: string) {
-        if (
-            client.readyState !== WebSocket.OPEN ||
-            lastSent.get(client) === payload
-        )
-            return;
+    function sendSnapshot(client: WebSocket, snapshot: ManiaSnapshot) {
+        const state = clientState.get(client);
+        if (client.readyState !== WebSocket.OPEN || !state) return;
+        const { events: history, ...current } = snapshot;
+        const events = history.filter(({ seq }) => seq > state.after);
+        const payload = JSON.stringify(current);
+        if (!events.length && state.lastSent === payload) return;
         if (client.bufferedAmount > 0) {
             // Reconnection supplies the latest snapshot without queueing stale frames.
             client.terminate();
             return;
         }
-        lastSent.set(client, payload);
-        client.send(payload, (error) => {
-            if (error) client.terminate();
-        });
+        state.lastSent = payload;
+        state.after = events.at(-1)?.seq ?? state.after;
+        client.send(
+            JSON.stringify({ ...current, events, now: performance.now() }),
+            (error) => {
+                if (error) client.terminate();
+            }
+        );
     }
 
     server.on('connection', (client: WebSocket) => {
         client.on('error', () => client.terminate());
-        sendSnapshot(client, JSON.stringify(getManiaSnapshot()));
+        const snapshot = getManiaSnapshot();
+        clientState.set(client, { after: snapshot.events.at(-1)?.seq ?? 0 });
+        sendSnapshot(client, snapshot);
     });
 
     const unsubscribe = subscribeManiaSnapshot(() => {
@@ -34,9 +48,9 @@ export function createManiaSocket() {
             () => {
                 timer = undefined;
                 if (server.clients.size === 0) return;
-                const payload = JSON.stringify(getManiaSnapshot());
+                const snapshot = getManiaSnapshot();
                 for (const client of server.clients)
-                    sendSnapshot(client, payload);
+                    sendSnapshot(client, snapshot);
             },
             Math.ceil(1000 / 60)
         );
