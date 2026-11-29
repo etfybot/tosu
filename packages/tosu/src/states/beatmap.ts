@@ -1,8 +1,10 @@
 import {
     ClientType,
+    Rulesets,
     config,
     isRealNumber,
     measureTime,
+    textMD5,
     wLogger
 } from '@tosu/common';
 import {
@@ -123,6 +125,7 @@ export class BeatmapPP extends AbstractState {
     maxBPM: number;
     ppAcc: BeatmapPPAcc;
     calculatedMapAttributes: BeatmapAttributes;
+    maniaLayoutMap?: { checksum: string; mods: number; columns: number };
     currAttributes: BeatmapPPCurrentAttributes = {
         stars: 0.0,
         pp: 0.0,
@@ -315,6 +318,7 @@ export class BeatmapPP extends AbstractState {
         currentMode: number,
         lazerBypass: boolean = false
     ) {
+        this.maniaLayoutMap = undefined;
         try {
             const startTime = performance.now();
 
@@ -585,6 +589,19 @@ export class BeatmapPP extends AbstractState {
                     ])
                 )
             };
+
+            if (
+                this.game.client === ClientType.stable &&
+                currentMode === Rulesets.mania &&
+                this.beatmap.mode === Rulesets.mania &&
+                menu.checksum === textMD5(this.beatmapContent)
+            ) {
+                this.maniaLayoutMap = {
+                    checksum: menu.checksum,
+                    mods: currentMods.number,
+                    columns: convertedDifficulty.circleSize
+                };
+            }
 
             this.game.resetReportCount('beatmapPP updateMapMetadata');
         } catch (exc) {

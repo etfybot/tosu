@@ -896,7 +896,11 @@ export class StableMemory extends AbstractMemory<OsuPatternData> {
         }
     }
 
-    maniaPlayContext(): { retries: number; chatOpen: boolean } | null {
+    maniaPlayContext(): {
+        retries: number;
+        chatOpen: boolean;
+        mods: number;
+    } | null {
         try {
             const { baseAddr, canRunSlowlyAddr, chatCheckerPtr, rulesetsAddr } =
                 this.getPatterns([
@@ -932,6 +936,7 @@ export class StableMemory extends AbstractMemory<OsuPatternData> {
             if (mods & (OsuMods.Autoplay | OsuMods.Cinema)) return null;
 
             return {
+                mods,
                 retries: this.process.readInt(
                     this.process.readInt(baseAddr - 0x33) + 0x8
                 ),
@@ -940,6 +945,18 @@ export class StableMemory extends AbstractMemory<OsuPatternData> {
             };
         } catch {
             return null;
+        }
+    }
+
+    maniaBeatmapChecksum(): string | undefined {
+        try {
+            const baseAddr = this.getPattern('baseAddr');
+            const beatmapAddr = this.process.readPointer(baseAddr - 0xc);
+            return beatmapAddr
+                ? this.process.readSharpStringPtr(beatmapAddr + 0x6c)
+                : undefined;
+        } catch {
+            return undefined;
         }
     }
 
