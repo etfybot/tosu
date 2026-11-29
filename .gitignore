@@ -5,6 +5,9 @@ dist/
 node_modules
 yarn-error.log
 static/
+!/static/
+/static/*
+!/static/mania-keys/
 package-lock.json
 config.ini
 tosu.exe
