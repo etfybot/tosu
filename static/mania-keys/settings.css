@@ -1,0 +1,225 @@
+:root {
+    color-scheme: light;
+    --paper: #e9eff6;
+    --panel: #f7faff;
+    --ink: #14263e;
+    --muted: #4a5c73;
+    --line: #bdcbdc;
+    --blue: #173f9e;
+}
+
+body {
+    margin: 0;
+    color: var(--ink);
+    background: var(--paper);
+    font: 16px/1.45 "Segoe UI", system-ui, sans-serif;
+}
+
+.settings {
+    width: min(960px, calc(100% - 32px));
+    margin: 0 auto;
+    padding: clamp(24px, 5vw, 56px) 0;
+}
+
+.masthead {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 20px;
+    border-bottom: 2px solid var(--ink);
+}
+
+h1, h2, p {
+    margin: 0;
+}
+
+h1 {
+    font-size: clamp(36px, 6vw, 66px);
+    letter-spacing: -.055em;
+    line-height: 1;
+    margin-bottom: 12px;
+}
+
+h2 {
+    font-size: 22px;
+    letter-spacing: -.025em;
+    margin-bottom: 12px;
+}
+
+a {
+    color: var(--blue);
+    text-underline-offset: 4px;
+}
+
+fieldset {
+    min-width: 0;
+    border: 0;
+    padding: 0;
+    margin: 0;
+}
+
+.layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+}
+
+.controls {
+    display: grid;
+    gap: 16px;
+}
+
+.panel {
+    min-width: 0;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    padding: clamp(14px, 3vw, 22px);
+}
+
+.panel p {
+    color: var(--muted);
+    font-size: .92rem;
+}
+
+.toggle, .profile {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    margin-bottom: 13px;
+}
+
+input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--blue);
+}
+
+button, select, input {
+    font: inherit;
+}
+
+button, select {
+    padding: 6px 10px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    color: var(--ink);
+    background: white;
+}
+
+button:not(:disabled), select:not(:disabled) {
+    cursor: pointer;
+}
+
+button:not(:disabled):hover, button[aria-pressed="true"] {
+    border-color: var(--blue);
+    color: var(--blue);
+    background: #e1eaff;
+}
+
+button:disabled {
+    opacity: .55;
+}
+
+:focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: 3px;
+}
+
+.bindings {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 12px;
+}
+
+.binding {
+    min-width: 38px;
+    min-height: 40px;
+    padding-inline: 7px;
+    border-bottom-width: 3px;
+    font-weight: 650;
+}
+
+.files {
+    display: grid;
+    gap: 8px;
+    margin: 12px 0;
+}
+
+.files label {
+    display: grid;
+    gap: 4px;
+    font-weight: 600;
+}
+
+.files input {
+    width: 100%;
+    font-size: .9rem;
+    font-weight: 400;
+}
+
+.actions, .save-feedback {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+
+.quiet {
+    background: transparent;
+}
+
+.preview-window {
+    background: #d7e1ef;
+    border: 1px solid var(--line);
+    margin-bottom: 10px;
+    min-height: 135px;
+    padding: 10px;
+    overflow: auto;
+    display: flex;
+    align-items: center;
+}
+
+.preview-window .mania-keys {
+    flex: none;
+    margin-inline: auto;
+}
+
+.save-bar {
+    margin-top: 16px;
+}
+
+button.primary {
+    background: var(--blue);
+    color: white;
+    border-color: var(--blue);
+}
+
+button.primary:not(:disabled):hover {
+    background: #112f77;
+    color: white;
+}
+
+.message {
+    color: var(--muted);
+    overflow-wrap: anywhere;
+}
+
+.message:not(:empty) {
+    margin-top: 8px;
+}
+
+.message.error {
+    color: #9b2938;
+}
+
+@media (max-width: 710px) {
+    .layout {
+        grid-template-columns: 1fr;
+    }
+}

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Mania Keys Settings</title>
+    <link rel="stylesheet" href="./keys.css">
+    <link rel="stylesheet" href="./settings.css">
+    <script type="module" src="./settings.js"></script>
+</head>
+<body>
+    <main class="settings">
+        <header class="masthead">
+            <h1>Mania Keys</h1>
+            <a href="./" target="_blank" rel="noopener">Open overlay</a>
+        </header>
+        <form id="settings-form">
+            <fieldset id="editor" disabled>
+                <div class="layout">
+                    <div class="controls">
+                        <section class="panel" aria-labelledby="input-title">
+                            <h2 id="input-title">Game input</h2>
+                            <label class="toggle"><input id="enabled" type="checkbox"> Enable Mania Keys</label>
+                            <label class="profile" for="layout">Active layout
+                                <select id="layout">
+                                    <option value="4">4 keys</option>
+                                    <option value="7">7 keys</option>
+                                </select>
+                            </label>
+                            <p id="binding-hint">Select a column and press its osu! key. Columns run from left to right.</p>
+                            <div id="bindings" class="bindings" aria-describedby="binding-hint"></div>
+                        </section>
+                        <section class="panel" aria-labelledby="theme-title">
+                            <h2 id="theme-title">Appearance</h2>
+                            <p>Import a JKPS theme into this layout. Select its texture and font files to include them.</p>
+                            <div class="files">
+                                <label for="config">JKPS config
+                                    <input id="config" type="file" accept=".cfg,text/plain">
+                                </label>
+                                <label for="assets">Theme assets
+                                    <input id="assets" type="file" multiple accept=".png,.jpg,.jpeg,.webp,.gif,.ttf,.otf,.woff,.woff2">
+                                </label>
+                            </div>
+                            <div class="actions">
+                                <button id="import-theme" type="button" disabled>Import appearance</button>
+                                <button id="reset-theme" class="quiet" type="button" disabled>Use default</button>
+                            </div>
+                            <p id="theme-status" class="message" aria-live="polite"></p>
+                        </section>
+                    </div>
+                    <aside class="panel preview-panel" aria-labelledby="preview-title">
+                        <h2 id="preview-title">Appearance preview</h2>
+                        <div class="preview-window">
+                            <div id="preview" class="mania-keys" hidden></div>
+                        </div>
+                        <p>Appearance and key bindings are shared by the in-game overlay and OBS.</p>
+                    </aside>
+                </div>
+                <div class="save-bar">
+                    <button id="save" class="primary" type="submit" disabled>Save changes</button>
+                </div>
+            </fieldset>
+        </form>
+        <div class="save-feedback">
+            <p id="status" class="message" role="status">Loading settings…</p>
+            <button id="retry" type="button" hidden>Try again</button>
+        </div>
+    </main>
+</body>
+</html>

@@ -1,0 +1,56 @@
+:root {
+    font-family: system-ui, sans-serif;
+}
+
+.overlay {
+    margin: 0;
+    display: grid;
+    min-height: 100vh;
+    place-items: center;
+    overflow: hidden;
+    background: transparent;
+}
+
+.mania-keys {
+    display: inline-flex;
+    width: max-content;
+    gap: var(--keys-gap);
+    background: var(--keys-background) var(--keys-background-texture) center / 100% 100%;
+    color: var(--keys-text);
+    font-variant-numeric: tabular-nums;
+}
+
+.mania-keys[hidden] {
+    display: none;
+}
+
+.mania-key {
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    width: var(--key-width);
+    height: var(--key-height);
+    overflow: hidden;
+    border-radius: var(--key-radius);
+    background: var(--key-color) var(--key-texture) center / 100% 100%;
+    font-size: var(--key-font-size);
+    font-weight: 650;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.mania-key.is-pressed {
+    background-color: var(--key-pressed);
+    background-image: var(--key-pressed-texture);
+}
+
+.mania-key-label {
+    min-height: 1em;
+    max-width: 100%;
+    text-overflow: ellipsis;
+    overflow: hidden;
+}
+
+.mania-key-count {
+    font-size: .62em;
+}
