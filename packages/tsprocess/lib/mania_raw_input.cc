@@ -15,6 +15,7 @@ constexpr wchar_t window_class[] = L"tosu.ManiaRawInput";
 struct KeyState {
   bool pressed = false;
   uint32_t count = 0;
+  bool ignore_until_release = false;
 };
 
 struct KeyEvent {
@@ -62,27 +63,45 @@ class ManiaRawInput {
   HWND foreground_ = nullptr;
   bool registered_ = false;
   bool requested_ = false;
+  bool needs_baseline_ = true;
   ULONGLONG expires_ = 0;
   DWORD capture_after_ = 0;
 
   static thread_local ManiaRawInput *input_thread_;
 
-  void clear_pressed() {
+  void reset_pressed() {
+    needs_baseline_ = true;
     for (auto &key : keys_) {
       key.pressed = false;
     }
   }
 
-  bool can_capture(ULONGLONG now) const {
+  DWORD capture_thread(ULONGLONG now) const {
     if (!requested_ || now >= expires_ || !game_ ||
         WaitForSingleObject(game_, 0) != WAIT_TIMEOUT) {
-      return false;
+      return 0;
     }
 
     HWND hwnd = GetForegroundWindow();
+    if (!hwnd || hwnd != foreground_) return 0;
     DWORD pid = 0;
-    return hwnd && hwnd == foreground_ &&
-           GetWindowThreadProcessId(hwnd, &pid) != 0 && pid == pid_;
+    const DWORD thread = GetWindowThreadProcessId(hwnd, &pid);
+    return pid == pid_ ? thread : 0;
+  }
+
+  void baseline_pressed(DWORD thread) {
+    capture_after_ = static_cast<DWORD>(GetTickCount64());
+    const HKL layout = GetKeyboardLayout(thread);
+    // Raw Input make packets also carry typematic repeats. Seed only the
+    // bound keys while the game still owns the foreground.
+    for (size_t i = 0; i < codes_.size() && codes_[i]; ++i) {
+      if (capture_thread(GetTickCount64()) != thread) return;
+      const uint16_t code = codes_[i];
+      const UINT scan = (code & 0xff) | ((code & 0x100) ? 0xe000 : 0);
+      const UINT vk = MapVirtualKeyExW(scan, MAPVK_VSC_TO_VK_EX, layout);
+      keys_[i].ignore_until_release = vk && GetAsyncKeyState(vk) < 0;
+    }
+    needs_baseline_ = false;
   }
 
   void read_key(HRAWINPUT handle, DWORD posted_at) {
@@ -90,7 +109,7 @@ class ManiaRawInput {
     const auto now = GetTickCount64();
     // Raw Input carries no target PID. Drop events queued before capture began,
     // at a foreground transition, or during a stalled message loop.
-    if (!registered_ || !can_capture(now) ||
+    if (!registered_ || needs_baseline_ || !capture_thread(now) ||
         static_cast<int32_t>(posted_at - capture_after_) <= 0 ||
         static_cast<DWORD>(now) - posted_at > 100) {
       return;
@@ -115,11 +134,15 @@ class ManiaRawInput {
     const bool extended = (key.Flags & RI_KEY_E0) || (key.MakeCode == 0x45 && key.VKey == VK_NUMLOCK);
     const uint16_t code = key.MakeCode | (extended ? 0x100 : 0);
     const auto binding = std::find(codes_.begin(), codes_.end(), code);
-    if (binding == codes_.end() || !can_capture(GetTickCount64())) return;
+    if (binding == codes_.end() || !capture_thread(GetTickCount64())) return;
 
     const auto index = static_cast<uint8_t>(binding - codes_.begin());
     auto &state = keys_[index];
     const bool pressed = (key.Flags & RI_KEY_BREAK) == 0;
+    if (state.ignore_until_release) {
+      state.ignore_until_release = pressed;
+      return;
+    }
     if (pressed == state.pressed) return;
     if (pressed && state.count != UINT32_MAX) ++state.count;
     state.pressed = pressed;
@@ -134,12 +157,11 @@ class ManiaRawInput {
   }
 
   static void CALLBACK foreground_changed(
-      HWINEVENTHOOK, DWORD, HWND hwnd, LONG, LONG, DWORD, DWORD time) {
+      HWINEVENTHOOK, DWORD, HWND hwnd, LONG, LONG, DWORD, DWORD) {
     auto &input = *input_thread_;
     std::lock_guard lock(input.mutex_);
     input.foreground_ = hwnd;
-    input.clear_pressed();
-    if (static_cast<int32_t>(time - input.capture_after_) > 0) input.capture_after_ = time;
+    input.reset_pressed();
   }
 
   void update_registration(HWND hwnd, bool capture) {
@@ -148,17 +170,17 @@ class ManiaRawInput {
                              capture ? hwnd : nullptr};
     if (RegisterRawInputDevices(&keyboard, 1, sizeof(keyboard))) {
       registered_ = capture;
-      if (capture) capture_after_ = static_cast<DWORD>(GetTickCount64());
     }
-    if (!capture) clear_pressed();
   }
 
   DWORD update_window(HWND hwnd) {
     std::lock_guard lock(mutex_);
     const auto now = GetTickCount64();
-    const bool capture = can_capture(now);
-    update_registration(hwnd, capture);
-    return capture ? static_cast<DWORD>(expires_ - now) : INFINITE;
+    const DWORD thread = capture_thread(now);
+    update_registration(hwnd, thread != 0);
+    if (!thread) reset_pressed();
+    if (thread && registered_ && needs_baseline_) baseline_pressed(thread);
+    return thread ? static_cast<DWORD>(expires_ - now) : INFINITE;
   }
 
   void run() {
@@ -255,15 +277,14 @@ public:
     pid_ = pid;
     active = active && game_ && start();
     if (reset || active != requested_ || (requested_ && now >= expires_)) {
-      clear_pressed();
-      capture_after_ = static_cast<DWORD>(now);
+      reset_pressed();
       if (changed_) SetEvent(changed_);
     }
     requested_ = active;
     expires_ = active ? now + lease : 0;
 
-    const bool capturing = registered_ && can_capture(now);
-    if (!capturing) clear_pressed();
+    const bool capturing = registered_ && !needs_baseline_ && capture_thread(now);
+    if (!capturing) reset_pressed();
     // Valid events can still be pending when capture stops. Only a change of
     // session, PID, or bindings invalidates them.
     const Snapshot snapshot{capturing, keys_, events_, static_cast<DWORD>(now)};
