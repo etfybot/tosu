@@ -28,7 +28,7 @@ if (process.platform === 'win32') {
 
     Process.disablePowerThrottling();
 
-    const instanceManager = new InstanceManager(() => void shutdown());
+    const instanceManager = new InstanceManager(shutdown);
     const httpServer = new Server({ instanceManager });
     let shuttingDown = false;
 
