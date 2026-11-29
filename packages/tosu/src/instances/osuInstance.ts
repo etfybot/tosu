@@ -240,8 +240,6 @@ export class OsuInstance extends AbstractInstance {
                         gameplay.resetKeyOverlay();
                         break;
                 }
-
-                await sleep(config.preciseDataPollRate);
             } catch (exc) {
                 this.maniaKeys.stop();
                 wLogger.error(
@@ -251,6 +249,8 @@ export class OsuInstance extends AbstractInstance {
                 );
                 wLogger.debug(`Precise loop error details:`, exc);
             }
+
+            await sleep(config.preciseDataPollRate);
         }
 
         this.maniaKeys.stop();
