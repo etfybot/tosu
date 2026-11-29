@@ -137,6 +137,46 @@ button:disabled {
     margin-top: 12px;
 }
 
+.bindings > div {
+    width: 52px;
+    display: grid;
+    gap: 4px;
+}
+
+.fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(134px, 1fr));
+    gap: 10px;
+}
+
+.fields label {
+    display: grid;
+    gap: 4px;
+    font-weight: 600;
+}
+
+.fields input, .bindings input {
+    width: 100%;
+    box-sizing: border-box;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 4px 6px;
+    color: var(--ink);
+    background: white;
+}
+
+.bindings input {
+    text-align: center;
+}
+
+.field-hint, .visibility {
+    margin-top: 12px;
+}
+
+.visibility .toggle {
+    margin-bottom: 0;
+}
+
 .binding {
     min-width: 38px;
     min-height: 40px;
@@ -185,12 +225,20 @@ button:disabled {
     align-items: center;
 }
 
-.preview-window .mania-keys {
+.preview-panel {
+    position: sticky;
+    top: 16px;
+}
+
+#preview-content {
     flex: none;
-    margin-inline: auto;
+    margin: auto;
 }
 
 .save-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
     margin-top: 16px;
 }
 
@@ -222,4 +270,15 @@ button.primary:not(:disabled):hover {
     .layout {
         grid-template-columns: 1fr;
     }
+
+    .preview-panel {
+        position: static;
+        grid-row: 1;
+    }
+}
+
+.files [data-remove] {
+    margin-top: 4px;
+    font-size: .875rem;
+    font-weight: 400;
 }
