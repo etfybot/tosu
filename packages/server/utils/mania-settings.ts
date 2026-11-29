@@ -77,6 +77,43 @@ function requireDataUrl(value: unknown, formats: string[], location: string) {
 const dimensions = ['width', 'height', 'gap', 'radius', 'fontSize'];
 const colors = ['textColor', 'keyColor', 'pressedColor', 'backgroundColor'];
 const textures = ['keyTexture', 'pressedTexture', 'backgroundTexture'];
+const trailRanges = [
+    ['opacity', 0, 1],
+    ['width', 1, 160],
+    ['speed', 30, 1500],
+    ['height', 1, 700]
+] as const;
+
+function requireTrails(value: unknown, location: string) {
+    const trails = requireObject(
+        value,
+        ['enabled', 'color', ...trailRanges.map(([field]) => field)],
+        location
+    );
+    if (typeof trails.enabled !== 'boolean') {
+        throw new Error(`${location}.enabled must be true or false`);
+    }
+    if (
+        typeof trails.color !== 'string' ||
+        trails.color.length !== 9 ||
+        !/^#[\da-f]{8}$/i.test(trails.color)
+    ) {
+        throw new Error(`${location}.color must be a CSS hex color with alpha`);
+    }
+    for (const [field, min, max] of trailRanges) {
+        const value = trails[field];
+        if (
+            typeof value !== 'number' ||
+            !Number.isFinite(value) ||
+            value < min ||
+            value > max
+        ) {
+            throw new Error(
+                `${location}.${field} must be between ${min} and ${max}`
+            );
+        }
+    }
+}
 
 function requireProfile(value: unknown, layout: ManiaLayout) {
     const location = `profiles.${layout}`;
@@ -99,7 +136,16 @@ function requireProfile(value: unknown, layout: ManiaLayout) {
     const themeLocation = `${location}.theme`;
     const theme = requireObject(
         profile.theme,
-        ['labels', ...dimensions, ...colors, 'font', ...textures],
+        [
+            'labels',
+            ...dimensions,
+            ...colors,
+            'font',
+            ...textures,
+            'showCounts',
+            'showKps',
+            'trails'
+        ],
         themeLocation
     );
     const labels = theme.labels;
@@ -151,33 +197,61 @@ function requireProfile(value: unknown, layout: ManiaLayout) {
             );
         }
     }
+    for (const field of ['showCounts', 'showKps']) {
+        if (theme[field] !== undefined && typeof theme[field] !== 'boolean') {
+            throw new Error(`${themeLocation}.${field} must be true or false`);
+        }
+    }
+    if (theme.trails !== undefined) {
+        requireTrails(theme.trails, `${themeLocation}.trails`);
+    }
 }
 
-export function parseManiaSettings(bytes: Buffer): ManiaSettings {
+function parseJson(bytes: Buffer, location: string): unknown {
     if (bytes.length > maniaSettingsLimit) {
         throw new Error(maniaSettingsLimitError);
     }
-    let document: unknown;
     try {
-        document = JSON.parse(
+        return JSON.parse(
             new TextDecoder('utf-8', { fatal: true }).decode(bytes)
         );
     } catch {
-        throw new Error('Settings must be valid UTF-8 JSON');
+        throw new Error(`${location} must be valid UTF-8 JSON`);
     }
+}
+
+function requireLayout(value: unknown): ManiaLayout {
+    if (value !== 4 && value !== 7) {
+        throw new Error('layout must be 4 or 7');
+    }
+    return value;
+}
+
+export function parseManiaSettings(bytes: Buffer): ManiaSettings {
     const settings = requireObject(
-        document,
-        ['enabled', 'layout', 'profiles'],
+        parseJson(bytes, 'Settings'),
+        ['enabled', 'layout', 'layoutMode', 'profiles'],
         'Settings'
     );
     if (typeof settings.enabled !== 'boolean') {
         throw new Error('enabled must be true or false');
     }
-    if (settings.layout !== 4 && settings.layout !== 7) {
-        throw new Error('layout must be 4 or 7');
+    requireLayout(settings.layout);
+    const { layoutMode = 'auto' } = settings;
+    if (layoutMode !== 'auto' && layoutMode !== 4 && layoutMode !== 7) {
+        throw new Error('layoutMode must be auto, 4 or 7');
     }
     const profiles = requireObject(settings.profiles, ['4', '7'], 'profiles');
     requireProfile(profiles[4], 4);
     requireProfile(profiles[7], 7);
-    return settings as unknown as ManiaSettings;
+    return { ...settings, layoutMode } as unknown as ManiaSettings;
+}
+
+export function parseManiaReset(bytes: Buffer): ManiaLayout {
+    const request = requireObject(
+        parseJson(bytes, 'Reset request'),
+        ['layout'],
+        'Reset request'
+    );
+    return requireLayout(request.layout);
 }

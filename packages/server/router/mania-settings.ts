@@ -3,6 +3,7 @@ import {
     defaultManiaSettings,
     getConfigPath,
     getManiaSettings,
+    resetManiaCounts,
     setManiaSettings,
     wLogger
 } from '@tosu/common';
@@ -17,10 +18,12 @@ import { isManiaRequestAllowed } from '../utils/mania-access';
 import {
     maniaSettingsLimit,
     maniaSettingsLimitError,
+    parseManiaReset,
     parseManiaSettings
 } from '../utils/mania-settings';
 
 const settingsPathname = '/api/mania-keys/settings';
+const resetPathname = '/api/mania-keys/reset';
 
 function loadSettings(file: string): ManiaSettings {
     try {
@@ -78,6 +81,29 @@ async function readBody(
     return Buffer.concat(chunks, size);
 }
 
+async function readPayload<T>(
+    req: IncomingMessage,
+    res: ServerResponse,
+    parse: (bytes: Buffer) => T
+): Promise<T | undefined> {
+    try {
+        return parse(await readBody(req, res));
+    } catch (error) {
+        if (!res.destroyed) {
+            res.statusCode = 400;
+            sendJson(res, { error: (error as Error).message });
+        }
+    }
+}
+
+async function resetCounts(req: IncomingMessage, res: ServerResponse) {
+    const layout = await readPayload(req, res, parseManiaReset);
+    if (layout === undefined) return;
+
+    resetManiaCounts(layout);
+    sendJson(res, { ok: true });
+}
+
 export function createManiaSettingsMiddleware() {
     const file = path.join(getConfigPath(), 'mania-keys.json');
     const restored = loadSettings(file);
@@ -86,16 +112,8 @@ export function createManiaSettingsMiddleware() {
     let writes = Promise.resolve();
 
     async function putSettings(req: IncomingMessage, res: ServerResponse) {
-        let settings: ManiaSettings;
-        try {
-            settings = parseManiaSettings(await readBody(req, res));
-        } catch (error) {
-            if (!res.destroyed) {
-                res.statusCode = 400;
-                sendJson(res, { error: (error as Error).message });
-            }
-            return;
-        }
+        const settings = await readPayload(req, res, parseManiaSettings);
+        if (settings === undefined) return;
 
         const write = writes.then(async () => {
             await saveSettings(file, settings);
@@ -119,14 +137,32 @@ export function createManiaSettingsMiddleware() {
     }
 
     return (req: IncomingMessage, res: ServerResponse, next: () => void) => {
-        if (req.url?.split('?', 1)[0] !== settingsPathname) return next();
+        const pathname = req.url?.split('?', 1)[0];
+        const isReset = pathname === resetPathname;
+        if (!isReset && pathname !== settingsPathname) return next();
 
         res.setHeader('Cache-Control', 'no-store');
-        if (!isManiaRequestAllowed(req, req.method === 'PUT')) {
+        if (
+            !isManiaRequestAllowed(
+                req,
+                req.method === (isReset ? 'POST' : 'PUT')
+            )
+        ) {
             res.statusCode = 403;
             sendJson(res, {
                 error: 'Access mania key settings from this server on localhost.'
             });
+            return;
+        }
+
+        if (isReset) {
+            if (req.method === 'POST') {
+                void resetCounts(req, res);
+            } else {
+                res.statusCode = 405;
+                res.setHeader('Allow', 'POST');
+                sendJson(res, { error: 'Use POST to reset mania key counts.' });
+            }
             return;
         }
 
