@@ -3,6 +3,7 @@ import type { InstanceManager } from 'tosu/instances/manager';
 
 import buildAssetsApi from './router/assets';
 import buildBaseApi from './router/index';
+import { createManiaSettingsMiddleware } from './router/mania-settings';
 import buildSCApi from './router/scApi';
 import buildSocket from './router/socket';
 import buildV1Api from './router/v1';
@@ -106,6 +107,9 @@ export class Server {
 
     middlewares() {
         const instanceManager = this.instanceManager;
+
+        // Handle this route before the shared CORS headers and body reader.
+        this.app.use(createManiaSettingsMiddleware());
 
         this.app.use((_, res, next) => {
             res.setHeader('Access-Control-Allow-Origin', '*');

@@ -1,6 +1,8 @@
 import { wLogger } from '@tosu/common';
 
 import { HttpServer, Websocket, isRequestAllowed } from '../index';
+import { isManiaRequestAllowed } from '../utils/mania-access';
+import { createManiaSocket } from '../utils/mania-socket';
 
 export default function buildSocket({
     app,
@@ -18,8 +20,14 @@ export default function buildSocket({
     WS_V2_PRECISE: Websocket;
     WS_COMMANDS: Websocket;
 }) {
+    const maniaSocket = createManiaSocket();
+
     app.server.on('upgrade', function (request, socket, head) {
-        const allowed = isRequestAllowed(request);
+        const maniaRequest =
+            request.url?.split('?', 1)[0] === '/websocket/v2/mania-keys';
+        const allowed = maniaRequest
+            ? isManiaRequestAllowed(request, true)
+            : isRequestAllowed(request);
         if (!allowed) {
             wLogger.warn(
                 'Blocked external WebSocket request to %' + request.url + '%',
@@ -36,6 +44,13 @@ export default function buildSocket({
         }
 
         try {
+            if (maniaRequest) {
+                maniaSocket.handleUpgrade(request, socket, head, (client) => {
+                    maniaSocket.emit('connection', client, request);
+                });
+                return;
+            }
+
             const hostname = request.headers.host;
             const parsedURL = new URL(`http://${hostname}${request.url}`);
             (request as any).query = {};
