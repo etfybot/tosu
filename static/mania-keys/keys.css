@@ -4,15 +4,35 @@
 
 .overlay {
     margin: 0;
-    display: grid;
-    min-height: 100vh;
-    place-items: center;
     overflow: hidden;
     background: transparent;
 }
 
+#frame {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max-content;
+    transform: translate(-50%, -50%) scale(var(--frame-scale, 1));
+}
+
+.overlay.is-embedded #frame {
+    top: 0;
+    left: 0;
+    transform: none;
+}
+
+.mania-kps {
+    margin-top: 4px;
+    text-align: center;
+    color: white;
+    font-size: 14px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+}
+
 .mania-keys {
-    display: inline-flex;
+    display: flex;
     width: max-content;
     gap: var(--keys-gap);
     background: var(--keys-background) var(--keys-background-texture) center / 100% 100%;
@@ -53,4 +73,8 @@
 
 .mania-key-count {
     font-size: .62em;
+}
+
+.mania-keys-no-count .mania-key-count {
+    display: none;
 }

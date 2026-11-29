@@ -155,6 +155,8 @@ class WebSocketManager {
 
 const { createApp, ref, computed, watch, watchEffect } = Vue;
 const socket = new WebSocketManager('localhost:24050');
+const maniaOrigin = 'http://localhost:24050';
+const maniaFrameURL = `${maniaOrigin}/mania-keys/?ingame=true`;
 
 const app = createApp({
     setup() {
@@ -166,6 +168,30 @@ const app = createApp({
 
         const is_edit = ref(is_edit_available_by_default);
         const editing_profiles = ref(false);
+
+        function syncManiaFrame(iframe) {
+            iframe.contentWindow?.postMessage(
+                { type: 'mania-keys:state', editing: is_edit.value },
+                maniaOrigin
+            );
+        }
+
+        watch(is_edit, () => {
+            document.querySelectorAll('iframe[data-mania-frame]').forEach(syncManiaFrame);
+        });
+
+        window.addEventListener('message', event => {
+            if (event.origin !== maniaOrigin || event.data?.type !== 'mania-keys:size') return;
+            const { width, height } = event.data;
+            if (![width, height].every(size => Number.isInteger(size) && size > 0 && size <= 4096)) return;
+            for (const iframe of document.querySelectorAll('iframe[data-mania-frame]')) {
+                if (iframe.contentWindow !== event.source) continue;
+                const frame = iframe.parentElement;
+                frame.style.setProperty('--mania-width', `${width}px`);
+                frame.style.setProperty('--mania-height', `${height}px`);
+                break;
+            }
+        });
 
         const max_width = ref(window.innerWidth);
         const max_height = ref(window.innerHeight);
@@ -287,14 +313,16 @@ const app = createApp({
             const is_left = event.clientX - client_rect.left < offset;
             const is_right = client_rect.right - event.clientX < offset;
             const is_bottom = client_rect.bottom - event.clientY < offset;
+            const autoSize = element.classList.contains('mania-overlay');
+            const canResize = !event.shiftKey && (!autoSize || event.ctrlKey);
 
             if (is_resize)
                 return (
                     (is_top || is_left || is_right || is_bottom) &&
-                    !event.shiftKey
+                    canResize
                 );
 
-            if (event.shiftKey) cursor.value.type = 'move';
+            if (!canResize) cursor.value.type = 'move';
             else if (is_left && is_top) cursor.value.type = 'nw-resize';
             else if (is_right && is_top) cursor.value.type = 'ne-resize';
             else if (is_left && is_bottom) cursor.value.type = 'ne-resize';
@@ -340,7 +368,7 @@ const app = createApp({
                 return;
             }
 
-            if (event.ctrlKey) {
+            if (event.ctrlKey || element.classList.contains('mania-overlay')) {
                 const client_rect = element.getBoundingClientRect();
                 const offset_x =
                     (event.clientX - start_x) * element.style.scale;
@@ -684,6 +712,7 @@ const app = createApp({
         });
 
         window.addEventListener('message', (data) => {
+            if (data.source !== window) return;
             if (data.data == 'editingStarted') {
                 is_edit.value = true;
             } else if (data.data == 'editingEnded') {
@@ -932,7 +961,9 @@ const app = createApp({
             remove_overlay,
             reset_hover,
             round_up,
-            notification
+            notification,
+            maniaFrameURL,
+            syncManiaFrame
         };
     }
 });

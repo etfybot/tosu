@@ -93,7 +93,12 @@
           left: `${context_overlay.x}px`,
         }" ref="overlay_ctx">
             <div class="cm-buttons">
-                <a v-if="profile.overlays[context_overlay.index]._settings == true" class="ctx-button btn-settings"
+                <a v-if="profile.overlays[context_overlay.index].folderName === 'mania-keys'"
+                    class="ctx-button btn-settings" href="http://localhost:24050/mania-keys/settings.html" target="_blank">
+                    Mania Keys settings
+                    <i class="icon-link"></i>
+                </a>
+                <a v-else-if="profile.overlays[context_overlay.index]._settings == true" class="ctx-button btn-settings"
                     :href="`http://127.0.0.1:24050/settings?overlay=${profile.overlays[context_overlay.index].folderName}&ingame=true`"
                     target="_blank" @click.left="notification({
                 text: `Settings opened in separate window`,
@@ -114,7 +119,7 @@
                     delete
                 </div>
             </div>
-            <div class="cm-label">
+            <div v-if="profile.overlays[context_overlay.index].folderName !== 'mania-keys'" class="cm-label">
                 <span>width</span>
                 <input type="number" class="input2"
                     @input="profile.overlays[context_overlay.index].width = round_up($event.target.value)"
@@ -124,7 +129,7 @@
                     @input="profile.overlays[context_overlay.index].width = round_up($event.target.value)"
                     :value="profile.overlays[context_overlay.index].width" />
             </div>
-            <div class="cm-label">
+            <div v-if="profile.overlays[context_overlay.index].folderName !== 'mania-keys'" class="cm-label">
                 <span>height</span>
                 <input type="number" class="input2"
                     @input="profile.overlays[context_overlay.index].height = round_up($event.target.value)"
@@ -175,16 +180,19 @@
             </div>
         </div>
         <transition-group name="scale-up" mode="out-in">
-            <div v-for="(o, ind) in profile.overlays.filter(r=> r._enabled == true)" class="overlay" :style="{
+            <div v-for="o in profile.overlays.filter(r=> r._enabled == true)" class="overlay"
+                :class="{'mania-overlay': o.folderName === 'mania-keys'}" :style="{
             top: `${o.top}px`,
             left: `${o.left}px`,
-            width: `${o.width}px`,
-            height: `${o.height}px`,
+            width: o.folderName === 'mania-keys' ? `var(--mania-width, ${o.width}px)` : `${o.width}px`,
+            height: o.folderName === 'mania-keys' ? `var(--mania-height, ${o.height}px)` : `${o.height}px`,
             scale: o.scale,
             zIndex: Math.max(0, o.z_index)
-          }" :data-ind="ind" :data-url="o.url" @mousemove="side_decide" @mousedown="enable_drag"
+          }" :data-ind="profile.overlays.indexOf(o)" :data-url="o.url" @mousemove="side_decide" @mousedown="enable_drag"
                 @mouseout="reset_hover" @mouseleave="reset_hover" :key="`${o.url}-${o.id}`">
-                <iframe :src="o.url"></iframe>
+                <iframe v-if="o.folderName === 'mania-keys'" :src="maniaFrameURL" data-mania-frame
+                    title="Mania Keys" @load="syncManiaFrame($event.target)"></iframe>
+                <iframe v-else :src="o.url"></iframe>
             </div>
         </transition-group>
 

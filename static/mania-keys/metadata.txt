@@ -1,4 +1,4 @@
 Name: Mania Keys
 Version: 1.0
 Author: Local
-Resolution: 640x128
+Resolution: 800x200

@@ -38,6 +38,7 @@ function applyFont(container, source) {
 export function renderKeys(container, profile) {
     const defaults = defaultTheme(profile.codes);
     const theme = profile.theme ?? defaults;
+    container.classList.toggle('mania-keys-no-count', theme.showCounts === false);
     const sizeProperties = {
         '--key-width': 'width', '--key-height': 'height',
         '--keys-gap': 'gap', '--key-radius': 'radius', '--key-font-size': 'fontSize'
@@ -76,6 +77,13 @@ export function renderKeys(container, profile) {
     });
     container.replaceChildren(...columns.map(column => column.element));
     return columns;
+}
+
+export function updateKps(element, theme, value) {
+    const text = `KPS ${value}`;
+    if (element.textContent !== text) element.textContent = text;
+    element.hidden = theme?.showKps === false;
+    element.style.color = colorPattern.test(theme?.textColor) ? theme.textColor : '';
 }
 
 export function updateKey(column, pressed, count) {
