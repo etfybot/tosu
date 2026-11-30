@@ -110,19 +110,35 @@ export function createManiaSettingsMiddleware() {
     if (restored !== getManiaSettings()) setManiaSettings(restored);
 
     let writes = Promise.resolve();
+    let settingsTag = JSON.stringify(randomUUID());
 
     async function putSettings(req: IncomingMessage, res: ServerResponse) {
         const settings = await readPayload(req, res, parseManiaSettings);
         if (settings === undefined) return;
 
         const write = writes.then(async () => {
+            const expected = req.headers['if-match'];
+            if (expected !== undefined && expected !== settingsTag) return;
             await saveSettings(file, settings);
             setManiaSettings(settings);
+            settingsTag = JSON.stringify(randomUUID());
+            return settingsTag;
         });
-        writes = write.catch(() => {});
+        writes = write.then(
+            () => undefined,
+            () => undefined
+        );
 
         try {
-            await write;
+            const savedTag = await write;
+            if (!savedTag) {
+                res.statusCode = 412;
+                sendJson(res, {
+                    error: 'Settings changed in another editor. Your edits are still here. Open a fresh copy to see the saved settings.'
+                });
+                return;
+            }
+            res.setHeader('ETag', savedTag);
             sendJson(res, settings);
         } catch (error) {
             wLogger.error(
@@ -167,6 +183,7 @@ export function createManiaSettingsMiddleware() {
         }
 
         if (req.method === 'GET') {
+            res.setHeader('ETag', settingsTag);
             sendJson(res, getManiaSettings());
         } else if (req.method === 'PUT') {
             void putSettings(req, res);

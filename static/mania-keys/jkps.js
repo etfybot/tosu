@@ -48,23 +48,23 @@ function matchesCode(name, code) {
         || jkpsCodes.get(lower) === code;
 }
 
-function parseColor(value, fallback) {
+function parseColor(value) {
     if (/^#[\da-f]{6}(?:[\da-f]{2})?$/i.test(value.trim())) {
         return value.trim().padEnd(9, 'f');
     }
     const parts = value.split(',').map(part => part.trim());
     if (![3, 4].includes(parts.length) || parts.some(part => !/^\d{1,3}$/.test(part) || Number(part) > 255)) {
-        return fallback;
+        return;
     }
     if (parts.length === 3) parts.push('255');
     return '#' + parts.map(part => Number(part).toString(16).padStart(2, '0')).join('');
 }
 
-function parseSize(value, fallback, minimum, maximum = Infinity) {
+function parseSize(value, minimum, maximum = Infinity) {
     const trimmed = value?.trim();
-    if (!trimmed || !/^\d+(?:\.\d+)?$/.test(trimmed)) return fallback;
+    if (!trimmed || !/^\d+(?:\.\d+)?$/.test(trimmed)) return;
     const size = Number(trimmed);
-    return Number.isFinite(size) && size >= minimum && size <= maximum ? size : fallback;
+    if (Number.isFinite(size) && size >= minimum && size <= maximum) return size;
 }
 
 function basename(value) {
@@ -120,15 +120,15 @@ export function parseJkps(text, codes) {
     });
 
     const textureSize = read(graphics, 'texture size', 'button texture size');
-    const [width, height] = textureSize.split(',').map(value => parseSize(value, undefined, 1));
+    const [width, height] = textureSize.split(',').map(value => parseSize(value, 1));
     if (optional('texture size', textureSize, width && height) !== undefined) {
         theme.width = width;
         theme.height = height;
     }
     const gap = read(graphics, 'distance between buttons', 'distance', 'button distance');
-    theme.gap = optional('button distance', gap, parseSize(gap, undefined, 0)) ?? theme.gap;
+    theme.gap = optional('button distance', gap, parseSize(gap, 0)) ?? theme.gap;
     const fontSize = read(buttonText, 'character size', 'buttons text character size');
-    theme.fontSize = optional('character size', fontSize, parseSize(fontSize, undefined, 1)) ?? theme.fontSize;
+    theme.fontSize = optional('character size', fontSize, parseSize(fontSize, 1)) ?? theme.fontSize;
     for (const [property, section, ...fields] of [
         ['textColor', buttonText, 'text color', 'buttons text color'],
         ['keyColor', graphics, 'texture color', 'button texture color'],
@@ -155,12 +155,12 @@ export function parseJkps(text, codes) {
         const distance = read(visualization, 'fade out distance');
         const color = read(visualization, 'color');
         const scale = read(visualization, 'bonus width scale (%)', 'bonus width scale');
-        const width = parseSize(scale, undefined, 0) * theme.width / 100;
+        const width = parseSize(scale, 0) * theme.width / 100;
         trails.enabled = enabled ?? trails.enabled;
         // JKPS 0.3 moves by Speed / 10 on each of 60 updates per second.
-        const speedPerSecond = parseSize(speed, undefined, 5, 250) * 6;
+        const speedPerSecond = parseSize(speed, 5, 250) * 6;
         trails.speed = optional('trail speed', speed, Number.isFinite(speedPerSecond) ? speedPerSecond : undefined) ?? trails.speed;
-        trails.height = optional('fade out distance', distance, parseSize(distance, undefined, 1, 700)) ?? trails.height;
+        trails.height = optional('fade out distance', distance, parseSize(distance, 1, 700)) ?? trails.height;
         const importedColor = optional('trail color', color, parseColor(color));
         if (importedColor) {
             trails.color = importedColor;
@@ -181,9 +181,13 @@ export function parseJkps(text, codes) {
         || sections.has(visualization[0]));
     if (!isProfile) throw new Error('Choose a JKPS.cfg that contains key or appearance settings.');
 
-    const assetNames = Object.entries(paths)
-        .map(([property, path]) => [property, basename(path)])
-        .filter(([, name]) => name && !/^(?:default|no|none)$/i.test(name));
+    const assetNames = [];
+    const clearedAssets = [];
+    for (const [property, path] of Object.entries(paths)) {
+        const name = basename(path);
+        if (/^(?:default|no|none)$/i.test(name)) clearedAssets.push(property);
+        else if (name) assetNames.push([property, name]);
+    }
     for (const [section, values] of sections) {
         if (section.endsWith('advanced settings')) {
             if ([...values].some(([field, value]) => field.startsWith('enable ') && /^true$/i.test(value.trim()))) {
@@ -196,7 +200,7 @@ export function parseJkps(text, codes) {
         if (fields.length === values.size && section) skipped.push(section);
         else skipped.push(...fields.map(field => section ? section + ' / ' + field : field));
     }
-    return { theme, assetNames, skipped, hasDifferentLaneCount: real.length > 0 && real.length !== codes.length };
+    return { theme, assetNames, clearedAssets, skipped, hasDifferentLaneCount: real.length > 0 && real.length !== codes.length };
 }
 
 function readDataURL(file, type) {

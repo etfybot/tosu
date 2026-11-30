@@ -49,8 +49,9 @@ export interface ManiaInput {
     active: boolean;
     layout: ManiaLayout;
     session: number;
+    inputGeneration?: number;
     keys: { pressed: boolean; count: number }[];
-    events?: ManiaTransition[];
+    events?: (ManiaTransition & { visible?: boolean })[];
 }
 
 interface ManiaTransition {
@@ -59,7 +60,7 @@ interface ManiaTransition {
     at: number;
 }
 
-export interface ManiaSnapshot extends Omit<ManiaInput, 'events'> {
+export interface ManiaSnapshot extends Omit<ManiaInput, 'events' | 'inputGeneration'> {
     revision: number;
     capture: number;
     kps: number;
@@ -111,7 +112,8 @@ function updateInput(next: ManiaInput): void {
     if (
         next.active !== input.active ||
         next.layout !== input.layout ||
-        next.session !== input.session
+        next.session !== input.session ||
+        next.inputGeneration !== input.inputGeneration
     ) {
         capture++;
         history = [];
@@ -180,19 +182,16 @@ export function getManiaSnapshot(): ManiaSnapshot {
 }
 
 export function resetManiaCounts(layout: ManiaLayout): void {
+    events.emit('before-count-reset', layout);
     totals[layout].fill(0);
     events.emit('change');
 }
 
 export function publishManiaInput(next: ManiaInput): void {
-    if (
-        next.active &&
-        (!settings.enabled ||
-            (typeof settings.layoutMode === 'number' &&
-                next.layout !== settings.layoutMode))
-    )
-        return;
-    updateInput(next);
+    const inactiveLayout =
+        typeof settings.layoutMode === 'number' && next.layout !== settings.layoutMode;
+    if (next.active && (!settings.enabled || inactiveLayout)) return;
+    if (!inactiveLayout) updateInput(next);
 
     const previous = nativeCounts[next.layout];
     const counts = previous?.session === next.session ? previous.counts : [];
@@ -211,10 +210,9 @@ export function publishManiaInput(next: ManiaInput): void {
         scheduleKpsExpiry(next.layout);
     }
     if (next.active && next.events?.length) {
-        const transitions = next.events.map((transition) => ({
-            ...transition,
-            seq: ++sequence
-        }));
+        const transitions = next.events
+            .filter(({ visible }) => visible !== false)
+            .map(({ key, pressed, at }) => ({ key, pressed, at, seq: ++sequence }));
         history = history.concat(transitions).slice(-maxHistory);
     }
     events.emit('change');
@@ -223,4 +221,9 @@ export function publishManiaInput(next: ManiaInput): void {
 export function subscribeManiaSnapshot(listener: () => void): () => void {
     events.on('change', listener);
     return () => events.off('change', listener);
+}
+
+export function subscribeManiaCountReset(listener: (layout: ManiaLayout) => void): () => void {
+    events.on('before-count-reset', listener);
+    return () => events.off('before-count-reset', listener);
 }

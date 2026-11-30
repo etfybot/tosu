@@ -30,15 +30,15 @@ function fitFrame() {
     if (frame.hidden) return;
     const width = frame.offsetWidth;
     const height = frame.offsetHeight;
-    if (parentOrigin) {
-        parent.postMessage(
-            { type: 'mania-keys:size', width, height }, parentOrigin
-        );
-        return;
-    }
     frame.style.setProperty('--frame-scale', Math.min(
         1, innerWidth / width, innerHeight / height
     ));
+    if (parentOrigin) {
+        parent.postMessage(
+            { type: 'mania-keys:size', width: Math.min(4096, width), height: Math.min(4096, height) },
+            parentOrigin
+        );
+    }
 }
 
 new ResizeObserver(fitFrame).observe(frame);

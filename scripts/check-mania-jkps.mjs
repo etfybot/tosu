@@ -26,4 +26,14 @@ assert.deepEqual(imported.theme.trails, {
     height: 320
 });
 assert.deepEqual(imported.missing, ['missing.png']);
+assert.deepEqual(imported.clearedAssets, []);
 assert(imported.skipped.includes('key press visualization / movement rotation'));
+
+const cleared = await importJkps(new Blob([`
+[Button graphics]
+Texture filepath: No
+[Buttons text]
+Font filepath: Default
+`]), [], ['KeyD', 'KeyF', 'KeyJ', 'KeyK']);
+assert.deepEqual(cleared.clearedAssets, ['font', 'keyTexture']);
+assert.deepEqual(cleared.missing, []);

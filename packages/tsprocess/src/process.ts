@@ -39,8 +39,9 @@ export interface DictionaryIntToRefEntry {
 
 export interface ManiaRawInputSnapshot {
     active: boolean;
+    generation: number;
     keys: { pressed: boolean; count: number }[];
-    events: { key: number; pressed: boolean; ageMs: number }[];
+    events: { key: number; pressed: boolean; ageMs: number; visible: boolean }[];
 }
 
 export class Process {

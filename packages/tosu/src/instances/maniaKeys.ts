@@ -7,6 +7,7 @@ import {
     getManiaSettings,
     maniaKeyScanCode,
     publishManiaInput,
+    subscribeManiaCountReset,
     subscribeManiaSnapshot
 } from '@tosu/common';
 import { Process } from 'tsprocess';
@@ -107,9 +108,16 @@ export class ManiaKeys {
             owner?.release();
             this.capture = { layout, codes, settings };
             owner = this;
-            this.unsubscribe = subscribeManiaSnapshot(() =>
+            const stopSettings = subscribeManiaSnapshot(() =>
                 this.settingsChanged()
             );
+            const stopReset = subscribeManiaCountReset((profile) => {
+                if (profile === layout) this.sample(this.lastInput?.active ?? false);
+            });
+            this.unsubscribe = () => {
+                stopSettings();
+                stopReset();
+            };
             this.session = ++nextSession;
         }
 
@@ -122,7 +130,7 @@ export class ManiaKeys {
         if (owner === this) this.release();
     }
 
-    private sample(requested: boolean, publish = true): void {
+    private sample(requested: boolean): void {
         if (!this.capture) return;
         const { codes, layout } = this.capture;
         const sample = Process.sampleManiaRawInput(
@@ -132,8 +140,6 @@ export class ManiaKeys {
             requested,
             config.preciseDataPollRate * 3
         );
-        if (!publish) return;
-
         const previous = this.lastInput;
         const active = sample?.active ?? false;
         const keys =
@@ -146,14 +152,17 @@ export class ManiaKeys {
                         : 0
             }));
         const now = performance.now();
-        const events = (sample?.events ?? []).map(({ key, pressed, ageMs }) => ({
+        const events = (sample?.events ?? []).map(({ key, pressed, ageMs, visible }) => ({
             key,
             pressed,
-            at: now - ageMs
+            at: now - ageMs,
+            visible
         }));
+        const inputGeneration = sample?.generation ?? previous?.inputGeneration;
         if (
             events.length === 0 &&
             previous?.session === this.session &&
+            previous.inputGeneration === inputGeneration &&
             previous.active === active &&
             previous.keys.every(
                 (key, index) =>
@@ -168,6 +177,7 @@ export class ManiaKeys {
             active,
             keys,
             events,
+            inputGeneration,
             layout,
             session: this.session
         };
@@ -185,17 +195,17 @@ export class ManiaKeys {
                 (code, index) => code !== previous.profiles[layout].codes[index]
             )
         ) {
-            this.release(false);
+            this.release();
         } else {
             this.capture.settings = settings;
         }
     }
 
-    private release(publish = true): void {
+    private release(): void {
         this.unsubscribe?.();
         this.unsubscribe = undefined;
         owner = undefined;
-        this.sample(false, publish);
+        this.sample(false);
         this.capture = undefined;
         this.lastInput = undefined;
     }

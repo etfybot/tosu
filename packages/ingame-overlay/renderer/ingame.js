@@ -369,12 +369,16 @@ const app = createApp({
             }
 
             if (event.ctrlKey || element.classList.contains('mania-overlay')) {
-                const client_rect = element.getBoundingClientRect();
-                const offset_x =
-                    (event.clientX - start_x) * element.style.scale;
-
-                const scale = initial_scale + offset_x / client_rect.width;
-                if (scale < 0.1) return;
+                const dx = event.clientX - start_x;
+                const dy = event.clientY - start_y;
+                const horizontal =
+                    (resize_direction.left ? -dx : resize_direction.right ? dx : 0) /
+                    Math.max(1, initial_width);
+                const vertical =
+                    (resize_direction.top ? -dy : resize_direction.bottom ? dy : 0) /
+                    Math.max(1, initial_height);
+                const change = Math.abs(horizontal) > Math.abs(vertical) ? horizontal : vertical;
+                const scale = Math.max(0.1, initial_scale * (1 + change));
 
                 find.scale = round_up(scale);
 

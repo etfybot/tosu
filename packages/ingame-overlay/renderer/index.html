@@ -186,6 +186,8 @@
             left: `${o.left}px`,
             width: o.folderName === 'mania-keys' ? `var(--mania-width, ${o.width}px)` : `${o.width}px`,
             height: o.folderName === 'mania-keys' ? `var(--mania-height, ${o.height}px)` : `${o.height}px`,
+            maxWidth: o.folderName === 'mania-keys' ? `${Math.max(1, (max_width - o.left) / o.scale)}px` : undefined,
+            maxHeight: o.folderName === 'mania-keys' ? `${Math.max(1, (max_height - o.top) / o.scale)}px` : undefined,
             scale: o.scale,
             zIndex: Math.max(0, o.z_index)
           }" :data-ind="profile.overlays.indexOf(o)" :data-url="o.url" @mousemove="side_decide" @mousedown="enable_drag"

@@ -22,6 +22,7 @@ struct KeyEvent {
   DWORD posted_at;
   uint8_t key;
   bool pressed;
+  uint32_t generation;
 };
 
 struct Events {
@@ -47,6 +48,7 @@ struct Snapshot {
   std::array<KeyState, max_keys> keys;
   Events events;
   DWORD sampled_at;
+  uint32_t generation;
 };
 
 class ManiaRawInput {
@@ -57,6 +59,7 @@ class ManiaRawInput {
   HANDLE game_ = nullptr;
   DWORD pid_ = 0;
   uint32_t session_ = 0;
+  uint32_t generation_ = 0;
   std::array<uint16_t, max_keys> codes_{};
   std::array<KeyState, max_keys> keys_{};
   Events events_;
@@ -70,6 +73,7 @@ class ManiaRawInput {
   static thread_local ManiaRawInput *input_thread_;
 
   void reset_pressed() {
+    if (!needs_baseline_) ++generation_;
     needs_baseline_ = true;
     for (auto &key : keys_) {
       key.pressed = false;
@@ -146,7 +150,7 @@ class ManiaRawInput {
     if (pressed == state.pressed) return;
     if (pressed && state.count != UINT32_MAX) ++state.count;
     state.pressed = pressed;
-    events_.push({posted_at, index, pressed});
+    events_.push({posted_at, index, pressed, generation_});
   }
 
   static LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
@@ -287,7 +291,7 @@ public:
     if (!capturing) reset_pressed();
     // Valid events can still be pending when capture stops. Only a change of
     // session, PID, or bindings invalidates them.
-    const Snapshot snapshot{capturing, keys_, events_, static_cast<DWORD>(now)};
+    const Snapshot snapshot{capturing, keys_, events_, static_cast<DWORD>(now), generation_};
     events_.size = 0;
     return snapshot;
   }
@@ -336,12 +340,14 @@ Napi::Value sample(const Napi::CallbackInfo &args) {
     event.Set("key", entry.key);
     event.Set("pressed", entry.pressed);
     event.Set("ageMs", state.sampled_at - entry.posted_at);
+    event.Set("visible", entry.generation == state.generation);
     events.Set(i, event);
   }
   auto result = Napi::Object::New(env);
   result.Set("active", state.active);
   result.Set("keys", keys);
   result.Set("events", events);
+  result.Set("generation", state.generation);
   return result;
 }
 

@@ -220,18 +220,27 @@ previewWindow.addEventListener('keyup', previewKey);
 previewWindow.addEventListener('blur', () => { if (settings) clearPreviewInput(); });
 window.addEventListener('blur', () => { if (settings) clearPreviewInput(); });
 
+let settingsTag;
+
 async function request(url, method = 'GET', body) {
+    const headers = {};
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (url === settingsURL && method === 'PUT' && settingsTag) {
+        headers['If-Match'] = settingsTag;
+    }
     const response = await fetch(url, {
         method,
         cache: 'no-store',
-        headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+        headers,
         body
     });
     if (!response.ok) {
         const error = await response.json().catch(() => null);
         throw new Error(error?.error ?? 'Request failed (HTTP ' + response.status + ').');
     }
-    return response.json();
+    const value = await response.json();
+    if (url === settingsURL) settingsTag = response.headers.get('ETag');
+    return value;
 }
 
 async function load() {
@@ -345,12 +354,12 @@ document.addEventListener('keydown', event => {
         return;
     }
     const { button, index } = capture;
-    const changed = codes[index] !== event.code;
+    const bindingChanged = codes[index] !== event.code;
     codes[index] = event.code;
     endCapture();
     button.title = event.code;
     button.setAttribute('aria-label', 'Assign column ' + (index + 1) + ', currently ' + event.code);
-    if (changed) {
+    if (bindingChanged) {
         changed();
         if (!profile().theme) bindings.children[index].querySelector('input').value = defaultTheme(codes).labels[index];
         renderPreview();
@@ -381,7 +390,8 @@ importButton.addEventListener('click', async () => {
         }
         for (const input of assetInputs) {
             const property = input.dataset.asset;
-            if (selected.theme?.[property] && result.theme[property] === undefined) {
+            if (selected.theme?.[property] && result.theme[property] === undefined &&
+                !result.clearedAssets.includes(property)) {
                 result.theme[property] = selected.theme[property];
             }
         }

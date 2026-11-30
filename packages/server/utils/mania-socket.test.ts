@@ -7,6 +7,7 @@ import {
     publishManiaInput,
     resetManiaCounts,
     setManiaSettings,
+    subscribeManiaCountReset,
     subscribeManiaSnapshot
 } from '@tosu/common';
 import assert from 'node:assert/strict';
@@ -22,11 +23,13 @@ function sample({
     session = 1,
     count,
     active = true,
+    inputGeneration,
     events = []
 }: Partial<ManiaInput> & { count: number }): void {
     publishManiaInput({
         layout,
         session,
+        inputGeneration,
         active,
         keys: Array.from({ length: layout }, (_, key) => ({
             pressed: false,
@@ -76,8 +79,13 @@ test('layout totals survive capture boundaries and KPS expires at each event age
     setManiaSettings({ ...defaultManiaSettings, enabled: true });
     assert.equal(getManiaSnapshot().keys[0].count, 8);
 
+    const stopReset = subscribeManiaCountReset((layout) => {
+        assert.equal(layout, 4);
+        sample({ session: 3, count: 3 });
+    });
     resetManiaCounts(4);
-    sample({ session: 3, count: 3 });
+    stopReset();
+    sample({ session: 3, count: 4 });
     assert.equal(getManiaSnapshot().keys[0].count, 1);
     assert.equal(getManiaSnapshot().kps, 1);
     sample({ layout: 7, session: 4, count: 1 });
@@ -160,5 +168,18 @@ test(
         assert.equal(restored.active, true);
         assert.equal(restored.capture, frame.capture + 2);
         assert.deepEqual(restored.events, []);
+
+        const rapidToggle = nextFrame(client);
+        sample({
+            session: 5,
+            count: 3,
+            inputGeneration: 1,
+            events: [{ key: 0, pressed: true, at: performance.now(), visible: false }]
+        });
+        const toggled = await rapidToggle;
+        assert.equal(toggled.active, true);
+        assert.equal(toggled.capture, restored.capture + 1);
+        assert.equal(toggled.keys[0].count, restored.keys[0].count + 1);
+        assert.deepEqual(toggled.events, []);
     }
 );

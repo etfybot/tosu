@@ -19,7 +19,8 @@
 .overlay.is-embedded #frame {
     top: 0;
     left: 0;
-    transform: none;
+    transform: scale(var(--frame-scale, 1));
+    transform-origin: top left;
 }
 
 .mania-kps {
