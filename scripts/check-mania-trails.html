@@ -12,6 +12,7 @@
     const host = document.querySelector('#keys');
     const result = document.querySelector('#result');
     const bars = () => [...host.querySelectorAll('.mania-trail-bar')];
+    const close = (actual, expected) => Math.abs(actual - expected) < 0.05;
     const require = (condition, message) => {
         if (!condition) throw new Error(message);
     };
@@ -24,7 +25,7 @@
         trails.configure(null, columns);
         const lane = host.querySelector('.mania-trail-lane');
         require(
-            lane.offsetHeight === 80 && host.offsetHeight === 140,
+            lane.offsetHeight === 80 && host.offsetHeight === 146,
             'Frame includes trails'
         );
 
@@ -41,21 +42,41 @@
 
         const [released, held] = bars();
         const animation = held.getAnimations()[0];
+        const pressTime = animation.startTime;
         animation.pause();
         animation.currentTime = 100;
-        const short = held.getBoundingClientRect().height;
+        const heldAt100 = held.getBoundingClientRect();
         animation.currentTime = 200;
-        require(held.getBoundingClientRect().height > short, 'Held bar grows');
+        const heldAt200 = held.getBoundingClientRect();
+        require(close(heldAt100.top - heldAt200.top, 24), 'Held head moves 24 px in 100 ms');
+        require(close(heldAt100.bottom, heldAt200.bottom), 'Held tail stays at the lane base');
+
+        trails.update(
+            [{ key: 1, pressed: false, seq: 4, at: now + 100 }],
+            now + 250,
+            []
+        );
+        const afterRelease = held.getAnimations()[0];
+        require(
+            close(afterRelease.startTime, pressTime + 200),
+            'Release retains the original clock across snapshots'
+        );
+        afterRelease.pause();
+        afterRelease.currentTime = 0;
+        const atRelease = held.getBoundingClientRect();
+        require(
+            close(atRelease.top, heldAt200.top) && close(atRelease.bottom, heldAt200.bottom),
+            'Release starts at the same position as the hold ends'
+        );
+        afterRelease.currentTime = 100;
+        const releasedAt100 = held.getBoundingClientRect();
+        require(
+            close(atRelease.top - releasedAt100.top, 24) && close(atRelease.bottom - releasedAt100.bottom, 24),
+            'Released head and tail both move 24 px in 100 ms'
+        );
 
         const movement = released.getAnimations()[0];
         movement.pause();
-        movement.currentTime = 10;
-        const low = released.getBoundingClientRect().bottom;
-        movement.currentTime = 100;
-        require(
-            released.getBoundingClientRect().bottom < low,
-            'Released bar moves upward'
-        );
         await new Promise(resolve => {
             movement.addEventListener('finish', resolve, { once: true });
             movement.finish();
@@ -64,13 +85,30 @@
             bars().length === 1 && bars()[0] === held,
             'Expired bar is removed'
         );
+        trails.update([{ key: 0, pressed: true, seq: 5, at: now - 700 }], now, [{ pressed: true }]);
+        const long = bars()[0];
+        const longHold = long.getAnimations()[0];
+        longHold.pause();
+        longHold.currentTime = 700;
+        const laneBounds = lane.getBoundingClientRect();
+        require(close(long.getBoundingClientRect().top, laneBounds.top), 'Long hold fills the lane');
+        trails.update([{ key: 0, pressed: false, seq: 6, at: now - 10 }], now, []);
+        const longRelease = long.getAnimations()[0];
+        longRelease.pause();
+        longRelease.currentTime = 100;
+        const longBounds = long.getBoundingClientRect();
+        require(
+            getComputedStyle(lane).overflow === 'hidden' && longBounds.top < laneBounds.top &&
+            close(laneBounds.bottom - longBounds.bottom, 24),
+            'Long hold clips the head and releases the tail at full speed'
+        );
         trails.clear();
         require(
             bars().length === 0 && !host.getAnimations({ subtree: true }).length,
             'Clear stops all bars'
         );
         trails.configure({ trails: { enabled: false } }, columns);
-        require(host.offsetHeight === 60, 'Disabled trail area collapses');
+        require(host.offsetHeight === 66, 'Disabled trail area collapses');
         result.textContent = 'PASS';
     } catch (error) {
         result.textContent = error.stack;

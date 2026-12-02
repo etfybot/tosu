@@ -167,7 +167,7 @@ function renderProfile() {
     const trail = trailStyle(theme);
     for (const input of themeInputs) {
         const values = input.hasAttribute('data-trail') ? trail : theme;
-        const value = values[input.name];
+        const value = values[input.name] ?? (input.name === 'pressedScale' ? defaultTheme(selected.codes).pressedScale : undefined);
         if (input.type === 'checkbox') input.checked = value ?? true;
         else input.value = value;
         input.setCustomValidity('');
@@ -395,6 +395,7 @@ importButton.addEventListener('click', async () => {
                 result.theme[property] = selected.theme[property];
             }
         }
+        if (selected.theme?.pressedScale !== undefined) result.theme.pressedScale = selected.theme.pressedScale;
         importMessages.set(layout.value, ['Appearance imported.', ...notes].join(' '));
         selected.theme = result.theme;
         changed();

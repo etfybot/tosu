@@ -80,6 +80,14 @@ class ManiaRawInput {
     }
   }
 
+  bool refresh_foreground() {
+    const HWND current = GetForegroundWindow();
+    if (current == foreground_) return false;
+    foreground_ = current;
+    reset_pressed();
+    return true;
+  }
+
   DWORD capture_thread(ULONGLONG now) const {
     if (!requested_ || now >= expires_ || !game_ ||
         WaitForSingleObject(game_, 0) != WAIT_TIMEOUT) {
@@ -161,10 +169,11 @@ class ManiaRawInput {
   }
 
   static void CALLBACK foreground_changed(
-      HWINEVENTHOOK, DWORD, HWND hwnd, LONG, LONG, DWORD, DWORD) {
+      HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, DWORD) {
     auto &input = *input_thread_;
     std::lock_guard lock(input.mutex_);
-    input.foreground_ = hwnd;
+    // Reset even on a quick switch away and back to the same HWND.
+    // Authorization is refreshed from the live foreground, since hook events are queued.
     input.reset_pressed();
   }
 
@@ -180,6 +189,7 @@ class ManiaRawInput {
   DWORD update_window(HWND hwnd) {
     std::lock_guard lock(mutex_);
     const auto now = GetTickCount64();
+    refresh_foreground();
     const DWORD thread = capture_thread(now);
     update_registration(hwnd, thread != 0);
     if (!thread) reset_pressed();
@@ -204,10 +214,6 @@ class ManiaRawInput {
                              nullptr, foreground_changed, 0, 0, WINEVENT_OUTOFCONTEXT);
     }
     if (hook) {
-      {
-        std::lock_guard lock(mutex_);
-        foreground_ = GetForegroundWindow();
-      }
       const HANDLE events[]{stop_, changed_};
       while (WaitForSingleObject(stop_, 0) == WAIT_TIMEOUT) {
         const DWORD timeout = update_window(hwnd);
@@ -287,6 +293,7 @@ public:
     requested_ = active;
     expires_ = active ? now + lease : 0;
 
+    if (refresh_foreground() && changed_) SetEvent(changed_);
     const bool capturing = registered_ && !needs_baseline_ && capture_thread(now);
     if (!capturing) reset_pressed();
     // Valid events can still be pending when capture stops. Only a change of

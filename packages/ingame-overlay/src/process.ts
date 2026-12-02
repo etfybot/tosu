@@ -17,16 +17,22 @@ export type OverlayEventEmitter = EventEmitter<{
     destroyed: [];
 }>;
 
+type SurfaceFrame = [surface: OverlaySurface, width: number, height: number];
+
 export class OverlayProcess {
     readonly event: OverlayEventEmitter = new EventEmitter();
     keybind = new Keybind([]);
 
-    private surfaceInterop: ElectronOverlaySurface;
+    private surfaceInterop?: ElectronOverlaySurface;
+    private readonly replacementSurfaces = new Map<bigint, SurfaceFrame>();
+    private surfaceSuspended = false;
     private inputs: ElectronOverlayInput[] = [];
 
     private constructor(
         private surface: OverlaySurface,
-        readonly window: BrowserWindow
+        readonly window: BrowserWindow,
+        width: number,
+        height: number
     ) {
         const { overlay } = surface;
 
@@ -36,20 +42,40 @@ export class OverlayProcess {
 
         overlay.event.once('disconnected', () => this.onDisconnected());
 
+        overlay.event.on('surface_added', (id, width, height, info) => {
+            if (id === this.surface.id || info.ty.windowId == null) return;
+            const frame: SurfaceFrame = [{ id, overlay, info }, width, height];
+            this.replacementSurfaces.set(id, frame);
+            if (!this.surfaceInterop && width > 0 && height > 0) {
+                this.useSurface(...frame);
+            }
+        });
+
         overlay.event.on('surface_resized', (id, width, height) => {
-            if (id !== this.surface.id) {
+            const replacement = this.replacementSurfaces.get(id);
+            if (replacement) {
+                replacement[1] = width;
+                replacement[2] = height;
+                if (!this.surfaceInterop && width > 0 && height > 0) {
+                    this.useSurface(...replacement);
+                    return;
+                }
+            }
+            if (id !== this.surface.id) return;
+
+            if (width <= 0 || height <= 0) {
+                this.surfaceSuspended = true;
                 return;
             }
-
-            console.debug(
-                'surface resized id:',
-                this.surface.id,
-                'width:',
-                width,
-                'height:',
-                height
-            );
-            this.window.setSize(width, height);
+            if (!this.surfaceInterop) {
+                this.useSurface(this.surface, width, height);
+                return;
+            }
+            this.window.setSize(width, height, false);
+            if (this.surfaceSuspended) {
+                this.surfaceSuspended = false;
+                this.window.webContents.invalidate();
+            }
         });
 
         let configurationEnabled = false;
@@ -91,38 +117,48 @@ export class OverlayProcess {
             }
         });
 
-        this.surfaceInterop = ElectronOverlaySurface.connect(
-            this.surface,
-            window.webContents
-        );
+        this.useSurface(surface, width, height);
 
+        overlay.event.on('surface_destroyed', (id) => {
+            this.replacementSurfaces.delete(id);
+            if (id !== this.surface.id) return;
+
+            console.log('main surface destroyed id:', id);
+            this.disconnectSurface();
+            const available = [...this.replacementSurfaces.values()].filter(
+                ([, width, height]) => width > 0 && height > 0
+            );
+            const replacement =
+                available.find(([other]) => other.info.ty.windowId === this.surface.info.ty.windowId) ??
+                available[0];
+            if (replacement) this.useSurface(...replacement);
+        });
+    }
+
+    private useSurface(surface: OverlaySurface, width: number, height: number) {
+        this.disconnectSurface();
+        this.surface = surface;
+        this.replacementSurfaces.delete(surface.id);
+        this.surfaceSuspended = width <= 0 || height <= 0;
+        if (this.surfaceSuspended) return;
+
+        this.window.setSize(width, height, false);
+        this.surfaceInterop = ElectronOverlaySurface.connect(
+            surface,
+            this.window.webContents
+        );
         this.surfaceInterop.events.on('error', (error: unknown) =>
             this.onSurfaceError(error)
         );
+    }
 
-        overlay.event.on('surface_destroyed', (id) => {
-            if (id !== this.surface.id) {
-                return;
-            }
-            console.log('main surface destroyed id:', this.surface.id);
-
-            getMainWindowSurface(overlay).then(([surface]) => {
-                console.debug(
-                    'surface found id:',
-                    surface.id,
-                    'info:',
-                    surface.info
-                );
-
-                this.surfaceInterop.disconnect();
-                this.surfaceInterop = ElectronOverlaySurface.connect(
-                    surface,
-                    window.webContents
-                );
-                this.surface = surface;
-                this.window.webContents.invalidate();
-            });
-        });
+    private disconnectSurface() {
+        const connection = this.surfaceInterop;
+        this.surfaceInterop = undefined;
+        // The game may already have destroyed the surface before the clear arrives.
+        void connection?.disconnect().catch((error: unknown) =>
+            console.debug('could not clear previous overlay surface:', error)
+        );
     }
 
     private resetInputs() {
@@ -143,6 +179,7 @@ export class OverlayProcess {
     }
 
     private onDisconnected() {
+        this.disconnectSurface();
         this.window.destroy();
         this.event.emit('destroyed');
     }
@@ -163,7 +200,7 @@ export class OverlayProcess {
 
     destroy() {
         this.resetInputs();
-        this.surfaceInterop.disconnect();
+        this.disconnectSurface();
         this.surface.overlay.detach();
     }
 
@@ -203,9 +240,7 @@ export class OverlayProcess {
             },
             show: false
         });
-        window.setSize(width, height, false);
-
-        return new OverlayProcess(surface, window);
+        return new OverlayProcess(surface, window, width, height);
     }
 }
 
@@ -214,7 +249,7 @@ export class OverlayProcess {
  */
 function getMainWindowSurface(
     overlay: Overlay
-): Promise<[surface: OverlaySurface, width: number, height: number]> {
+): Promise<SurfaceFrame> {
     return new Promise<[OverlaySurface, number, number]>((resolve) => {
         const handler = (
             id: bigint,

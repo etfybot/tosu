@@ -274,7 +274,9 @@ function rebuildJSON({
             const settingsBuilderBtn = `<button class="button settings-builder-button flexer" n="${item.folderName}"><i class="icon-builder"></i></button>`;
 
             const settingsBtn =
-                item.settings.length > 0
+                item.folderName === 'mania-keys'
+                    ? '<a class="button flexer" href="/mania-keys/settings.html"><span>Settings</span></a>'
+                    : item.settings.length > 0
                     ? `<button class="button settings-button flexer" n="${item.folderName}"><span>Settings</span></button>`
                     : '';
 

@@ -1,0 +1,58 @@
+name: Build Mania Keys compatibility package
+on:
+  workflow_dispatch:
+    inputs:
+      upstream_tag:
+        description: Official tosu tag already integrated in this branch
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-latest
+    env:
+      TOSU_TAG: ${{ inputs.upstream_tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.14.0
+      - name: Verify the base release and fetch the official Windows binary
+        shell: pwsh
+        run: |
+          if ($env:TOSU_TAG -cnotmatch '^v\d+\.\d+\.\d+$') { throw 'Expected a tosu release tag' }
+          $version = $env:TOSU_TAG.Substring(1)
+          $package = Get-Content packages/tosu/package.json -Raw | ConvertFrom-Json
+          if ($package.version -cne $version) { throw 'The fork package.json version must match the upstream release' }
+          git fetch https://github.com/tosuapp/tosu.git "refs/tags/$($env:TOSU_TAG)"
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot fetch the official tag' }
+          git merge-base --is-ancestor FETCH_HEAD HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Integrate the upstream tag first' }
+          $release = Invoke-RestMethod "https://api.github.com/repos/tosuapp/tosu/releases/tags/$($env:TOSU_TAG)"
+          $asset = @($release.assets | Where-Object name -CEQ "tosu-windows-$($env:TOSU_TAG).zip")
+          if ($asset.Count -ne 1 -or $asset[0].digest -cnotmatch '^sha256:[a-f0-9]{64}$') { throw 'No verifiable Windows asset' }
+          Invoke-WebRequest $asset[0].browser_download_url -OutFile official.zip
+          if ((Get-FileHash official.zip).Hash.ToLowerInvariant() -cne $asset[0].digest.Substring(7)) { throw 'Official ZIP hash mismatch' }
+          Expand-Archive official.zip .official
+      - name: Install build dependencies
+        run: |
+          npm install -g pnpm@10.10.0
+          pnpm install --frozen-lockfile
+      - name: Build and verify Mania Keys
+        run: |
+          pnpm build:win
+          pnpm build:overlay
+          node scripts/check-mania-jkps.mjs
+          node --test scripts/check-mania-compatibility.cjs
+      - name: Stage matched package
+        shell: pwsh
+        run: |
+          ./scripts/package-mania-keys.ps1 -Destination .mania-compat
+          node scripts/package-mania-compatibility.mjs ($env:TOSU_TAG.Substring(1)) .official/tosu.exe .mania-compat compatibility
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mania-keys-compat-${{ inputs.upstream_tag }}
+          path: compatibility/*

@@ -159,7 +159,7 @@ std::string memory::get_process_command_line(void *process) {
 }
 
 void *memory::get_foreground_window_process() {
-  DWORD process_id;
+  DWORD process_id = 0;
 
   GetWindowThreadProcessId(GetForegroundWindow(), &process_id);
 

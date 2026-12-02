@@ -1,0 +1,8 @@
+{
+  "name": "mania-keys-setup",
+  "pkg": {
+    "assets": [
+      "payload.zip"
+    ]
+  }
+}

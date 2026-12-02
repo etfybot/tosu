@@ -14,6 +14,8 @@ import { IncomingMessage, ServerResponse } from 'http';
 import path from 'path';
 
 const platform = platformResolver(process.platform);
+const maniaRelease = process.platform === 'win32' && 'pkg' in process;
+const manualUpdateMessage = 'Update Mania Keys by running the latest installer from the fork.';
 
 const updateArchivePath = path.join(getProgramPath(), 'update.zip');
 const backupExecutablePath = path.join(
@@ -38,6 +40,10 @@ const deleteNotLocked = async (filePath: string) => {
 };
 
 export const checkUpdates = async (from: 'autoUpdater' | 'startup') => {
+    if (maniaRelease) {
+        context.updateVersion = context.currentVersion;
+        return new Error(manualUpdateMessage);
+    }
     wLogger.info('Checking for updates...');
 
     try {
@@ -119,6 +125,10 @@ export const autoUpdater = async (
     try {
         const check = await checkUpdates('autoUpdater');
         if (check instanceof Error) {
+            if (res) {
+                res.writeHead(409, { 'Content-Type': 'text/plain; charset=utf-8' });
+                res.end(check.message);
+            }
             return check;
         }
 

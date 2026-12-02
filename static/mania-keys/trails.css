@@ -1,11 +1,6 @@
 .mania-keys-with-trails {
-    padding-block-start: var(--mania-trail-height);
-    padding-inline: max(0px, calc((var(--mania-trail-width) - var(--key-width)) / 2));
-}
-
-.mania-keys-with-trails > .mania-key {
-    position: relative;
-    overflow: visible;
+    padding-block-start: calc(var(--mania-trail-height) + var(--key-press-pad-y, 0px));
+    padding-inline: max(var(--key-press-pad-x, 0px), calc((var(--mania-trail-width) - var(--key-width)) / 2));
 }
 
 .mania-trail-lane {

@@ -36,6 +36,8 @@
     display: flex;
     width: max-content;
     gap: var(--keys-gap);
+    padding-inline: var(--key-press-pad-x, 0px);
+    padding-block: var(--key-press-pad-y, 0px);
     background: var(--keys-background) var(--keys-background-texture) center / 100% 100%;
     color: var(--keys-text);
     font-variant-numeric: tabular-nums;
@@ -46,6 +48,12 @@
 }
 
 .mania-key {
+    position: relative;
+    width: var(--key-width);
+    height: var(--key-height);
+}
+
+.mania-key-cap {
     display: grid;
     align-content: center;
     justify-items: center;
@@ -61,6 +69,11 @@
 }
 
 .mania-key.is-pressed {
+    z-index: 1;
+}
+
+.mania-key.is-pressed .mania-key-cap {
+    transform: scale(var(--key-pressed-scale));
     background-color: var(--key-pressed);
     background-image: var(--key-pressed-texture);
 }

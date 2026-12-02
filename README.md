@@ -1,3 +1,5 @@
+**Mania Keys for osu!stable 4K/7K** · [Installation, settings and build instructions](README.mania-keys.md)
+
 <p align="center">
   <a href="https://github.com/tosuapp/tosu/blob/master/LICENSE" target="_blank"><img alt="License: GPL--3.0" src="https://img.shields.io/github/license/tosuapp/tosu?style=for-the-badge&color=%23A27456" /></a>
   <img alt="Version" src="https://img.shields.io/github/release/tosuapp/tosu.svg?style=for-the-badge&color=%235686A2" />

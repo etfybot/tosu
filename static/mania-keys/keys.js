@@ -12,6 +12,7 @@ export function defaultTheme(codes) {
         gap: 6,
         radius: 9,
         fontSize: 19,
+        pressedScale: 110,
         textColor: '#ffffffff',
         keyColor: '#29374def',
         pressedColor: '#2563caff',
@@ -47,6 +48,10 @@ export function renderKeys(container, profile) {
         const value = Number.isFinite(theme[name]) ? theme[name] : defaults[name];
         container.style.setProperty(property, `${value}px`);
     }
+    const scale = (theme.pressedScale ?? defaults.pressedScale) / 100;
+    container.style.setProperty('--key-pressed-scale', scale);
+    container.style.setProperty('--key-press-pad-x', (theme.width ?? defaults.width) * (scale - 1) / 2 + 'px');
+    container.style.setProperty('--key-press-pad-y', (theme.height ?? defaults.height) * (scale - 1) / 2 + 'px');
     const colorProperties = {
         '--keys-text': 'textColor', '--key-color': 'keyColor',
         '--key-pressed': 'pressedColor', '--keys-background': 'backgroundColor'
@@ -65,14 +70,17 @@ export function renderKeys(container, profile) {
     applyFont(container, theme.font);
     const columns = defaults.labels.map((fallback, index) => {
         const element = document.createElement('div');
+        const cap = document.createElement('div');
         const label = document.createElement('span');
         const count = document.createElement('span');
         element.className = 'mania-key';
+        cap.className = 'mania-key-cap';
         label.className = 'mania-key-label';
         count.className = 'mania-key-count';
         label.textContent = theme.labels?.[index] ?? fallback;
         count.textContent = '0';
-        element.append(label, count);
+        cap.append(label, count);
+        element.append(cap);
         return { element, count, value: 0 };
     });
     container.replaceChildren(...columns.map(column => column.element));

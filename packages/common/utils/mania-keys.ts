@@ -20,6 +20,7 @@ export interface ManiaTheme {
     gap: number;
     radius: number;
     fontSize: number;
+    pressedScale?: number;
     textColor: string;
     keyColor: string;
     pressedColor: string;

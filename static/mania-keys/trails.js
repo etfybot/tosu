@@ -30,6 +30,9 @@ export function trailStyle(theme) {
 
 export function createTrails(host) {
     let style;
+    let speed;
+    let minimum;
+    let travelTime;
     let lanes = [];
     let lastSequence = 0;
     const released = new Set();
@@ -53,6 +56,9 @@ export function createTrails(host) {
         for (const lane of lanes) lane.element.remove();
         lanes = [];
         style = trailStyle(theme);
+        speed = style.speed / 1000;
+        minimum = Math.min(minBarHeight, style.height);
+        travelTime = style.height / speed;
         host.classList.toggle('mania-keys-with-trails', style.enabled);
         if (!style.enabled) return;
 
@@ -69,47 +75,49 @@ export function createTrails(host) {
         });
     }
 
-    function press(lane, at, now) {
+    function press(lane, at, now, frameTime) {
         if (lane.held) return;
 
         const element = document.createElement('div');
         element.className = 'mania-trail-bar';
         lane.element.append(element);
-        const minimum = Math.min(minBarHeight, style.height);
+        const startTime = frameTime - Math.max(0, now - at);
         const animation = element.animate(
             { transform: [`scaleY(${minimum / style.height})`, 'scaleY(1)'] },
             {
-                duration: ((style.height - minimum) * 1000) / style.speed,
+                duration: (style.height - minimum) / speed,
                 fill: 'both'
             }
         );
-        animation.currentTime = Math.max(0, now - at);
-        lane.held = { element, animation, at };
+        animation.startTime = startTime;
+        lane.held = { element, animation, at, startTime };
     }
 
-    function release(lane, at, now) {
+    function release(lane, at, frameTime) {
         const bar = lane.held;
         if (!bar) return;
 
         lane.held = undefined;
-        const duration = (style.height * 1000) / style.speed;
-        const age = Math.max(0, now - at);
-        if (age >= duration) {
+        const holdTime = Math.max(0, at - bar.at);
+        // Keep the press clock so a later snapshot cannot shift the head on release.
+        const releaseTime = bar.startTime + holdTime;
+        if (frameTime - releaseTime >= travelTime) {
             remove(bar);
             return;
         }
 
         bar.animation.cancel();
-        const height = minBarHeight + ((at - bar.at) * style.speed) / 1000;
-        bar.element.style.height = `${Math.min(
-            style.height,
-            Math.max(minBarHeight, height)
-        )}px`;
+        const scale = Math.min(style.height, minimum + holdTime * speed) / style.height;
         bar.animation = bar.element.animate(
-            { transform: ['translateY(0)', `translateY(-${style.height}px)`] },
-            { duration, fill: 'both' }
+            {
+                transform: [
+                    `translateY(0) scaleY(${scale})`,
+                    `translateY(-${style.height}px) scaleY(${scale})`
+                ]
+            },
+            { duration: travelTime, fill: 'both' }
         );
-        bar.animation.currentTime = age;
+        bar.animation.startTime = releaseTime;
         bar.animation.onfinish = () => remove(bar);
         // ponytail: cap visible history during bursts; the oldest release expires first.
         if (released.size === maxReleasedBars)
@@ -120,17 +128,18 @@ export function createTrails(host) {
     function update(events, now, keys) {
         if (!lanes.length || !Number.isFinite(now)) return;
 
+        const frameTime = document.timeline.currentTime;
         for (const { key, pressed, seq, at } of events) {
             if (seq <= lastSequence || !lanes[key] || !Number.isFinite(at))
                 continue;
             lastSequence = seq;
-            if (pressed) press(lanes[key], at, now);
-            else release(lanes[key], at, now);
+            if (pressed) press(lanes[key], at, now, frameTime);
+            else release(lanes[key], at, frameTime);
         }
         // Snapshots recover the current hold after connection or dropped transitions.
         for (const [key, lane] of lanes.entries()) {
-            if (keys[key]?.pressed) press(lane, now, now);
-            else release(lane, now, now);
+            if (keys[key]?.pressed) press(lane, now, now, frameTime);
+            else release(lane, now, frameTime);
         }
     }
 

@@ -26,7 +26,8 @@ New-Item -ItemType Directory -Path $staticPath -Force | Out-Null
 Copy-Item -LiteralPath $program -Destination $Destination
 Copy-Item -LiteralPath $counter -Destination $staticPath -Recurse
 Copy-Item -LiteralPath $OverlayDirectory -Destination (Join-Path $Destination 'game-overlay') -Recurse
-Set-Content -LiteralPath (Join-Path $Destination 'game-overlay/version') -Value '4.26.3' -Encoding ascii
+$version = (Get-Content -LiteralPath (Join-Path $projectRoot 'packages/tosu/package.json') -Raw | ConvertFrom-Json).version
+Set-Content -LiteralPath (Join-Path $Destination 'game-overlay/version') -Value $version -Encoding ascii
 Copy-Item -LiteralPath (Join-Path $projectRoot 'README.mania-keys.md'), (Join-Path $projectRoot 'LICENSE') -Destination $Destination
 
 @'

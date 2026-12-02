@@ -142,6 +142,7 @@ function requireProfile(value: unknown, layout: ManiaLayout) {
             ...colors,
             'font',
             ...textures,
+            'pressedScale',
             'showCounts',
             'showKps',
             'trails'
@@ -172,6 +173,10 @@ function requireProfile(value: unknown, layout: ManiaLayout) {
                 `${themeLocation}.${field} must be a finite ${range} number`
             );
         }
+    }
+    const scale = theme.pressedScale;
+    if (scale !== undefined && (typeof scale !== 'number' || !Number.isInteger(scale) || scale < 100 || scale > 125)) {
+        throw new Error(themeLocation + '.pressedScale must be an integer from 100 to 125');
     }
     for (const field of colors) {
         const value = theme[field];
